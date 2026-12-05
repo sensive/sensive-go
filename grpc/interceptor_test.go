@@ -23,9 +23,9 @@ import (
 	"sync"
 	"testing"
 
-	sensiveclient "github.com/sensive-ai/sensive-go/client"
-	accessv1 "github.com/sensive-ai/sensive-go/client/gen/sensive/access/v1"
-	conformancev1 "github.com/sensive-ai/sensive-go/grpc/internal/conformancepb/conformance/v1"
+	sensiveclient "github.com/sensive/sensive-go/client"
+	accessv1 "github.com/sensive/sensive-go/client/gen/sensive/access/v1"
+	conformancev1 "github.com/sensive/sensive-go/grpc/internal/conformancepb/conformance/v1"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials/insecure"

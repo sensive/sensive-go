@@ -20,13 +20,13 @@ keep it from going anywhere but the deployment's checker
 Add the module, and pass its identity to the client:
 
 ```bash
-go get github.com/sensive-ai/sensive-go/identity/aws
+go get github.com/sensive/sensive-go/identity/aws
 ```
 
 ```go
 import (
-    sensiveclient "github.com/sensive-ai/sensive-go/client"
-    sensiveaws "github.com/sensive-ai/sensive-go/identity/aws"
+    sensiveclient "github.com/sensive/sensive-go/client"
+    sensiveaws "github.com/sensive/sensive-go/identity/aws"
 )
 
 client, err := sensiveclient.FromEnv(sensiveaws.Identity())

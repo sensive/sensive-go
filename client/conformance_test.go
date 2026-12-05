@@ -25,7 +25,7 @@ import (
 	"strings"
 	"testing"
 
-	accessv1 "github.com/sensive-ai/sensive-go/client/gen/sensive/access/v1"
+	accessv1 "github.com/sensive/sensive-go/client/gen/sensive/access/v1"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"

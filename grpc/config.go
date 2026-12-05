@@ -18,7 +18,7 @@ import (
 	"context"
 	"log/slog"
 
-	sensiveclient "github.com/sensive-ai/sensive-go/client"
+	sensiveclient "github.com/sensive/sensive-go/client"
 	"google.golang.org/grpc/metadata"
 )
 

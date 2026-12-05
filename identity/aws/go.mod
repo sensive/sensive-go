@@ -1,18 +1,18 @@
-module github.com/sensive-ai/sensive-go/identity/aws
+module github.com/sensive/sensive-go/identity/aws
 
 go 1.26.0
 
 // The client is the sibling module in this repository. Go ignores a replace
 // directive outside the module being built, so a customer's build takes the
 // client at the version required below.
-replace github.com/sensive-ai/sensive-go/client => ../../client
+replace github.com/sensive/sensive-go/client => ../../client
 
 require (
 	github.com/aws/aws-sdk-go-v2 v1.39.6
 	github.com/aws/aws-sdk-go-v2/config v1.31.21
 	github.com/aws/aws-sdk-go-v2/feature/ec2/imds v1.18.13
 	github.com/aws/aws-sdk-go-v2/service/sts v1.41.0
-	github.com/sensive-ai/sensive-go/client v0.1.1
+	github.com/sensive/sensive-go/client v0.1.1
 	google.golang.org/grpc v1.77.0
 	google.golang.org/protobuf v1.36.11
 )

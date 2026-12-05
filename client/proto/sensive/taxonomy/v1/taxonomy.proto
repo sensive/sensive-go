@@ -21,7 +21,7 @@ syntax = "proto3";
 
 package sensive.taxonomy.v1;
 
-option go_package = "github.com/sensive-ai/sensive-go/client/gen/sensive/taxonomy/v1;taxonomyv1";
+option go_package = "github.com/sensive/sensive-go/client/gen/sensive/taxonomy/v1;taxonomyv1";
 
 // One source of the operation's data.
 message Source {

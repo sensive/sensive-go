@@ -20,9 +20,9 @@ import (
 	"slices"
 	"strings"
 
-	accessv1 "github.com/sensive-ai/sensive-go/client/gen/sensive/access/v1"
-	taxonomyv1 "github.com/sensive-ai/sensive-go/client/gen/sensive/taxonomy/v1"
-	sensivev1 "github.com/sensive-ai/sensive-go/grpc/gen/sensive/v1"
+	accessv1 "github.com/sensive/sensive-go/client/gen/sensive/access/v1"
+	taxonomyv1 "github.com/sensive/sensive-go/client/gen/sensive/taxonomy/v1"
+	sensivev1 "github.com/sensive/sensive-go/grpc/gen/sensive/v1"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
 	"google.golang.org/protobuf/reflect/protoregistry"

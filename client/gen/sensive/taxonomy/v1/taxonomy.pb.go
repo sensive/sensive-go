@@ -949,7 +949,7 @@ const file_sensive_taxonomy_v1_taxonomy_proto_rawDesc = "" +
 	"\venvironment\x18\x01 \x01(\x0e2&.sensive.taxonomy.v1.Environment.ValueH\x00R\venvironment\x88\x01\x01\x12>\n" +
 	"\bsubjects\x18\x02 \x03(\x0e2\".sensive.taxonomy.v1.Subject.ValueR\bsubjects\x12N\n" +
 	"\x0esource_details\x18\x03 \x03(\x0e2'.sensive.taxonomy.v1.SourceDetail.ValueR\rsourceDetailsB\x0e\n" +
-	"\f_environmentBLZJgithub.com/sensive-ai/sensive-go/client/gen/sensive/taxonomy/v1;taxonomyv1b\x06proto3"
+	"\f_environmentBIZGgithub.com/sensive/sensive-go/client/gen/sensive/taxonomy/v1;taxonomyv1b\x06proto3"
 
 var (
 	file_sensive_taxonomy_v1_taxonomy_proto_rawDescOnce sync.Once

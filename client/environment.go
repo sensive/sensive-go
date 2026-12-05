@@ -24,7 +24,7 @@ import (
 	"strings"
 	"time"
 
-	taxonomyv1 "github.com/sensive-ai/sensive-go/client/gen/sensive/taxonomy/v1"
+	taxonomyv1 "github.com/sensive/sensive-go/client/gen/sensive/taxonomy/v1"
 )
 
 // Mode is what the client does with a check: SENSIVE_MODE.

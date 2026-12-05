@@ -46,7 +46,7 @@
 package sensivev1
 
 import (
-	v1 "github.com/sensive-ai/sensive-go/client/gen/sensive/taxonomy/v1"
+	v1 "github.com/sensive/sensive-go/client/gen/sensive/taxonomy/v1"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	descriptorpb "google.golang.org/protobuf/types/descriptorpb"
@@ -296,7 +296,7 @@ const file_sensive_v1_annotations_proto_rawDesc = "" +
 	"ownerField:\\\n" +
 	"\vapplication\x12\x1f.google.protobuf.ServiceOptions\x18\xeb\xca\x03 \x01(\v2\x17.sensive.v1.ApplicationR\vapplication:h\n" +
 	"\x13default_application\x12\x1c.google.protobuf.FileOptions\x18\xec\xca\x03 \x01(\v2\x17.sensive.v1.ApplicationR\x12defaultApplication:U\n" +
-	"\toperation\x12\x1e.google.protobuf.MethodOptions\x18\xed\xca\x03 \x01(\v2\x15.sensive.v1.OperationR\toperationB@Z>github.com/sensive-ai/sensive-go/grpc/gen/sensive/v1;sensivev1b\x06proto3"
+	"\toperation\x12\x1e.google.protobuf.MethodOptions\x18\xed\xca\x03 \x01(\v2\x15.sensive.v1.OperationR\toperationB=Z;github.com/sensive/sensive-go/grpc/gen/sensive/v1;sensivev1b\x06proto3"
 
 var (
 	file_sensive_v1_annotations_proto_rawDescOnce sync.Once

@@ -32,8 +32,8 @@ import (
 	"testing"
 	"time"
 
-	accessv1 "github.com/sensive-ai/sensive-go/client/gen/sensive/access/v1"
-	taxonomyv1 "github.com/sensive-ai/sensive-go/client/gen/sensive/taxonomy/v1"
+	accessv1 "github.com/sensive/sensive-go/client/gen/sensive/access/v1"
+	taxonomyv1 "github.com/sensive/sensive-go/client/gen/sensive/taxonomy/v1"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials"

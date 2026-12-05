@@ -10,20 +10,20 @@ those options on every call, recognize who is calling, ask the Dynamic
 Access Checker, and let the call through or refuse it.
 
 ```bash
-go get github.com/sensive-ai/sensive-go/grpc
-go get github.com/sensive-ai/sensive-go/identity/aws   # the platform the service runs on
+go get github.com/sensive/sensive-go/grpc
+go get github.com/sensive/sensive-go/identity/aws   # the platform the service runs on
 ```
 
 ```go
 import (
-    sensivegrpc "github.com/sensive-ai/sensive-go/grpc"
+    sensivegrpc "github.com/sensive/sensive-go/grpc"
     // The service's identity on its platform: here AWS.
-    sensiveaws "github.com/sensive-ai/sensive-go/identity/aws"
+    sensiveaws "github.com/sensive/sensive-go/identity/aws"
     // The client: OwnerID and OwnerEmail, Detect and NoIdentity, and a
     // Checker of your own.
-    sensiveclient "github.com/sensive-ai/sensive-go/client"
+    sensiveclient "github.com/sensive/sensive-go/client"
     // The request types: the Owner an owner lookup returns.
-    accessv1 "github.com/sensive-ai/sensive-go/client/gen/sensive/access/v1"
+    accessv1 "github.com/sensive/sensive-go/client/gen/sensive/access/v1"
 )
 ```
 
@@ -121,7 +121,7 @@ them a second time registers the same files twice, which panics at
 startup. With `protoc`:
 
 ```sh
-protoc -I . -I "$(go list -m -f '{{.Dir}}' github.com/sensive-ai/sensive-go/grpc)/proto" \
+protoc -I . -I "$(go list -m -f '{{.Dir}}' github.com/sensive/sensive-go/grpc)/proto" \
   --go_out=. --go_opt=paths=source_relative \
   --go-grpc_out=. --go-grpc_opt=paths=source_relative \
   acme/ledger/v1/ledger.proto
@@ -212,7 +212,7 @@ if err := gate.Verify(server); err != nil {
 
 - **The first argument is the service's identity**, which the checks
   carry: here the AWS role it runs as, from
-  `github.com/sensive-ai/sensive-go/identity/aws`. Step 5 says which to
+  `github.com/sensive/sensive-go/identity/aws`. Step 5 says which to
   pass.
 - **Chain the interceptors after your authentication**, so the resolver
   sees an authenticated call.
@@ -250,7 +250,7 @@ cannot read, and logs once what it read.
 Every check carries a token the service's own platform signs for it, so
 the deployment knows which service is asking. Pass `FromEnv` the identity
 of the platform the service runs on: `sensiveaws.Identity()` from
-`github.com/sensive-ai/sensive-go/identity/aws`, `sensivegcp.Identity()`
+`github.com/sensive/sensive-go/identity/aws`, `sensivegcp.Identity()`
 from `.../identity/gcp`, both in `sensiveclient.Detect(...)` for a service
 that runs on either, or `sensiveclient.NoIdentity()` on Kubernetes, where
 you mount a projected token for the checker. The client's README says
