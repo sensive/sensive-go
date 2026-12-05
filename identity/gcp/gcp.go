@@ -36,7 +36,7 @@ import (
 	"strings"
 
 	"cloud.google.com/go/compute/metadata"
-	sensiveclient "github.com/sensive-ai/sensive-go/client"
+	sensiveclient "github.com/sensive/sensive-go/client"
 )
 
 // Identity is the gcp identity: the platform's detection, and the metadata

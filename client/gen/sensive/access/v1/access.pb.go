@@ -34,7 +34,7 @@
 package accessv1
 
 import (
-	v1 "github.com/sensive-ai/sensive-go/client/gen/sensive/taxonomy/v1"
+	v1 "github.com/sensive/sensive-go/client/gen/sensive/taxonomy/v1"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	reflect "reflect"
@@ -688,7 +688,7 @@ const file_sensive_access_v1_access_proto_rawDesc = "" +
 	"\x06_errorB\a\n" +
 	"\x05_code2t\n" +
 	"\x14AuthorizationService\x12\\\n" +
-	"\vCheckAccess\x12%.sensive.access.v1.AccessCheckRequest\x1a&.sensive.access.v1.AccessCheckResponseBHZFgithub.com/sensive-ai/sensive-go/client/gen/sensive/access/v1;accessv1b\x06proto3"
+	"\vCheckAccess\x12%.sensive.access.v1.AccessCheckRequest\x1a&.sensive.access.v1.AccessCheckResponseBEZCgithub.com/sensive/sensive-go/client/gen/sensive/access/v1;accessv1b\x06proto3"
 
 var (
 	file_sensive_access_v1_access_proto_rawDescOnce sync.Once

@@ -1,4 +1,4 @@
-module github.com/sensive-ai/sensive-go/client
+module github.com/sensive/sensive-go/client
 
 go 1.26.0
 

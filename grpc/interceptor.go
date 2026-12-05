@@ -24,7 +24,7 @@
 //
 // The dividing line is whether an internal actor was identified. No actor:
 // the call passes untouched and the checker is never contacted. An actor:
-// the interceptor asks the client (github.com/sensive-ai/sensive-go/client), and lets
+// the interceptor asks the client (github.com/sensive/sensive-go/client), and lets
 // the call through or refuses it as the client's result says. The client
 // alone decides what a check returns, from the mode the environment sets:
 // in ENFORCED mode a failure to get a decision denies, so a checker outage
@@ -45,8 +45,8 @@ import (
 	"reflect"
 	"sort"
 
-	sensiveclient "github.com/sensive-ai/sensive-go/client"
-	accessv1 "github.com/sensive-ai/sensive-go/client/gen/sensive/access/v1"
+	sensiveclient "github.com/sensive/sensive-go/client"
+	accessv1 "github.com/sensive/sensive-go/client/gen/sensive/access/v1"
 	"google.golang.org/genproto/googleapis/rpc/errdetails"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"

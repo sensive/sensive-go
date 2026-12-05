@@ -21,13 +21,13 @@ the deployment's checker
 Add the module, and pass its identity to the client:
 
 ```bash
-go get github.com/sensive-ai/sensive-go/identity/gcp
+go get github.com/sensive/sensive-go/identity/gcp
 ```
 
 ```go
 import (
-    sensiveclient "github.com/sensive-ai/sensive-go/client"
-    sensivegcp "github.com/sensive-ai/sensive-go/identity/gcp"
+    sensiveclient "github.com/sensive/sensive-go/client"
+    sensivegcp "github.com/sensive/sensive-go/identity/gcp"
 )
 
 client, err := sensiveclient.FromEnv(sensivegcp.Identity())

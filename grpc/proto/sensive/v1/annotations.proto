@@ -47,7 +47,7 @@ import "sensive/taxonomy/v1/taxonomy.proto";
 // The Go bindings the Go runtime ships, so a Go service's code generation
 // uses them rather than generating its own: two registrations of one file
 // panic at startup. Each language runtime names its own this way.
-option go_package = "github.com/sensive-ai/sensive-go/grpc/gen/sensive/v1;sensivev1";
+option go_package = "github.com/sensive/sensive-go/grpc/gen/sensive/v1;sensivev1";
 
 // What is true of the whole application: its name and its categories.
 message Application {

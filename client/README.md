@@ -12,7 +12,7 @@ answers `ALLOW` or `DENY`.
 Use the client directly when your service already has its own permission
 layer, a central authorization service for example, and you want a Sensive
 decision inside it. A gRPC service that wants its methods gated
-declaratively uses `github.com/sensive-ai/sensive-go/grpc` instead, which is
+declaratively uses `github.com/sensive/sensive-go/grpc` instead, which is
 built on this client and builds the requests for you.
 
 ## Configuration
@@ -65,9 +65,9 @@ so a service that has not chosen does not build:
 
 A platform's identity is a module of its own, so a service brings in the
 SDK of each platform it passes and no other:
-[`github.com/sensive-ai/sensive-go/identity/aws`](../identity/aws/README.md)
+[`github.com/sensive/sensive-go/identity/aws`](../identity/aws/README.md)
 (`sensiveaws`) and
-[`github.com/sensive-ai/sensive-go/identity/gcp`](../identity/gcp/README.md)
+[`github.com/sensive/sensive-go/identity/gcp`](../identity/gcp/README.md)
 (`sensivegcp`).
 
 With `SENSIVE_SERVICE_IDENTITY_SOURCE` unset, the client uses the first of
@@ -191,9 +191,9 @@ identity := sensiveclient.NewIdentity(sensiveclient.Platform{
 
 ```go
 import (
-    sensiveclient "github.com/sensive-ai/sensive-go/client"
-    accessv1 "github.com/sensive-ai/sensive-go/client/gen/sensive/access/v1"
-    taxonomyv1 "github.com/sensive-ai/sensive-go/client/gen/sensive/taxonomy/v1"
+    sensiveclient "github.com/sensive/sensive-go/client"
+    accessv1 "github.com/sensive/sensive-go/client/gen/sensive/access/v1"
+    taxonomyv1 "github.com/sensive/sensive-go/client/gen/sensive/taxonomy/v1"
     "google.golang.org/protobuf/proto"
 )
 

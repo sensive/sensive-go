@@ -42,7 +42,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/feature/ec2/imds"
 	"github.com/aws/aws-sdk-go-v2/service/sts"
 	"github.com/aws/aws-sdk-go-v2/service/sts/types"
-	sensiveclient "github.com/sensive-ai/sensive-go/client"
+	sensiveclient "github.com/sensive/sensive-go/client"
 )
 
 // Identity is the aws identity: the platform's detection, and the STS

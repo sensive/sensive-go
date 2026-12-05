@@ -11,7 +11,7 @@
 package conformancev1
 
 import (
-	_ "github.com/sensive-ai/sensive-go/grpc/gen/sensive/v1"
+	_ "github.com/sensive/sensive-go/grpc/gen/sensive/v1"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	reflect "reflect"
@@ -107,8 +107,8 @@ const file_conformance_v1_orphan_proto_rawDesc = "" +
 	"\x0eOrphanResponse2e\n" +
 	"\x06Orphan\x12[\n" +
 	"\x04Ping\x12\x1d.conformance.v1.OrphanRequest\x1a\x1e.conformance.v1.OrphanResponse\"\x14\xea\xd6\x1c\x10\x12\t\n" +
-	"\x01\x03\x12\x01\x04\x1a\x01\x02\x1a\x03\x12\x01\aB\xd5\x01\n" +
-	"\x12com.conformance.v1B\vOrphanProtoP\x01ZYgithub.com/sensive-ai/sensive-go/grpc/internal/conformancepb/conformance/v1;conformancev1\xa2\x02\x03CXX\xaa\x02\x0eConformance.V1\xca\x02\x0eConformance\\V1\xe2\x02\x1aConformance\\V1\\GPBMetadata\xea\x02\x0fConformance::V1b\x06proto3"
+	"\x01\x03\x12\x01\x04\x1a\x01\x02\x1a\x03\x12\x01\aB\xd2\x01\n" +
+	"\x12com.conformance.v1B\vOrphanProtoP\x01ZVgithub.com/sensive/sensive-go/grpc/internal/conformancepb/conformance/v1;conformancev1\xa2\x02\x03CXX\xaa\x02\x0eConformance.V1\xca\x02\x0eConformance\\V1\xe2\x02\x1aConformance\\V1\\GPBMetadata\xea\x02\x0fConformance::V1b\x06proto3"
 
 var (
 	file_conformance_v1_orphan_proto_rawDescOnce sync.Once

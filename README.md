@@ -22,10 +22,10 @@ its checks the service's own identity.
 | [`identity/gcp`](./identity/gcp/README.md) | `sensivegcp` | The service's identity on GCP: a token the metadata server signs for its service account |
 
 ```bash
-go get github.com/sensive-ai/sensive-go/grpc           # the gRPC integration
-go get github.com/sensive-ai/sensive-go/client         # the client on its own
-go get github.com/sensive-ai/sensive-go/identity/aws   # on AWS
-go get github.com/sensive-ai/sensive-go/identity/gcp   # on GCP
+go get github.com/sensive/sensive-go/grpc           # the gRPC integration
+go get github.com/sensive/sensive-go/client         # the client on its own
+go get github.com/sensive/sensive-go/identity/aws   # on AWS
+go get github.com/sensive/sensive-go/identity/gcp   # on GCP
 ```
 
 Then follow that module's README, which walks you through setting it up.
@@ -44,7 +44,7 @@ The SDK follows semantic versioning and is at v0:
 - A minor release (`v0.1.0` to `v0.2.0`) may change the API or the
   configuration, or require a newer Go or newer versions of the SDK's
   dependencies. Its
-  [release notes](https://github.com/sensive-ai/sensive-go/releases) say
+  [release notes](https://github.com/sensive/sensive-go/releases) say
   what to change.
 
 Use the same minor version of every module: `grpc`, `identity/aws` and
@@ -58,7 +58,7 @@ at those versions and at the newest.
 ## Security
 
 To report a vulnerability, see the organization's
-[security policy](https://github.com/sensive-ai/.github/blob/main/SECURITY.md).
+[security policy](https://github.com/sensive/.github/blob/main/SECURITY.md).
 
 ## License
 

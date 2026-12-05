@@ -30,7 +30,7 @@ package sensive.access.v1;
 
 import "sensive/taxonomy/v1/taxonomy.proto";
 
-option go_package = "github.com/sensive-ai/sensive-go/client/gen/sensive/access/v1;accessv1";
+option go_package = "github.com/sensive/sensive-go/client/gen/sensive/access/v1;accessv1";
 
 // Real-time access control decisions
 service AuthorizationService {

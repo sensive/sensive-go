@@ -29,8 +29,8 @@ import (
 	"testing"
 	"time"
 
-	sensiveclient "github.com/sensive-ai/sensive-go/client"
-	accessv1 "github.com/sensive-ai/sensive-go/client/gen/sensive/access/v1"
+	sensiveclient "github.com/sensive/sensive-go/client"
+	accessv1 "github.com/sensive/sensive-go/client/gen/sensive/access/v1"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/protobuf/proto"
