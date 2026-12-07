@@ -25,7 +25,7 @@ import (
 	"strings"
 	"testing"
 
-	accessv1 "github.com/sensive/sensive-go/client/gen/sensive/access/v1"
+	accessv2 "github.com/sensive/sensive-go/client/gen/sensive/access/v2"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"
@@ -223,21 +223,21 @@ func tokens(t *testing.T, checkerURL string) *strings.Replacer {
 }
 
 // fake answers a check as a case's checker does.
-func fake(behavior string) func(ctx context.Context) (*accessv1.AccessCheckResponse, error) {
-	decision := func(d accessv1.AccessDecision_Value) func(context.Context) (*accessv1.AccessCheckResponse, error) {
-		return answering(&accessv1.AccessCheckResponse{Result: d.Enum(), DecisionToken: proto.String("decision-token")}, nil)
+func fake(behavior string) func(ctx context.Context) (*accessv2.CheckAccessResponse, error) {
+	decision := func(d accessv2.AccessDecision_Value) func(context.Context) (*accessv2.CheckAccessResponse, error) {
+		return answering(&accessv2.CheckAccessResponse{Result: d.Enum(), DecisionToken: proto.String("decision-token")}, nil)
 	}
 	switch behavior {
 	case "ALLOW":
-		return decision(accessv1.AccessDecision_ALLOW)
+		return decision(accessv2.AccessDecision_ALLOW)
 	case "DENY":
-		return decision(accessv1.AccessDecision_DENY)
+		return decision(accessv2.AccessDecision_DENY)
 	case "NO_DECISION":
-		return answering(&accessv1.AccessCheckResponse{}, nil)
+		return answering(&accessv2.CheckAccessResponse{}, nil)
 	case "ERROR":
 		return answering(nil, status.Error(codes.Unavailable, "unavailable"))
 	case "HANG":
-		return func(ctx context.Context) (*accessv1.AccessCheckResponse, error) {
+		return func(ctx context.Context) (*accessv2.CheckAccessResponse, error) {
 			<-ctx.Done()
 			return nil, ctx.Err()
 		}
@@ -277,9 +277,9 @@ func TestCheckConformance(t *testing.T) {
 			}
 			got := <-c.arrived
 			if got.request.GetMode().String() != tc.Sent.Mode ||
-				got.request.GetUsage().GetEnvironment().String() != tc.Sent.Environment {
+				got.request.GetAnnotations().GetUsage().GetEnvironment().String() != tc.Sent.Environment {
 				t.Errorf("sent mode %s, environment %s; want mode %s, environment %s",
-					got.request.GetMode(), got.request.GetUsage().GetEnvironment(), tc.Sent.Mode, tc.Sent.Environment)
+					got.request.GetMode(), got.request.GetAnnotations().GetUsage().GetEnvironment(), tc.Sent.Mode, tc.Sent.Environment)
 			}
 			var want []string
 			if tc.Sent.Authorization != nil {

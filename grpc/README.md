@@ -19,11 +19,8 @@ import (
     sensivegrpc "github.com/sensive/sensive-go/grpc"
     // The service's identity on its platform: here AWS.
     sensiveaws "github.com/sensive/sensive-go/identity/aws"
-    // The client: OwnerID and OwnerEmail, Detect and NoIdentity, and a
-    // Checker of your own.
-    sensiveclient "github.com/sensive/sensive-go/client"
-    // The request types: the Owner an owner lookup returns.
-    accessv1 "github.com/sensive/sensive-go/client/gen/sensive/access/v1"
+    // The check's types: the Principal your resolver returns.
+    accessv2 "github.com/sensive/sensive-go/client/gen/sensive/access/v2"
 )
 ```
 
@@ -32,15 +29,15 @@ import (
 - **Only annotated methods are gated.** A method with a Sensive `operation`
   option is checked; any other method, health checks and reflection
   included, is never touched.
-- **Only your internal actors are checked.** A function you write, the
-  principal resolver, looks at each call and returns the employee or AI
-  agent behind it, or `nil`. A call with no actor, such as one from your
-  product's own users or from another service, passes untouched and Sensive
-  is never contacted.
-- **The owner is the customer whose data a call touches.** A method names
-  the request field holding the customer's key, and one lookup you write
-  turns that key into the owner, so policies can take into account whose
-  data it is.
+- **Only your employees and internal AI agents are checked.** A function
+  you write, the principal resolver, looks at each call and returns the
+  employee or agent behind it, or `nil`. A call with neither, such as one
+  from your product's own users or from another service, passes untouched
+  and Sensive is never contacted.
+- **A check carries the call as it arrived.** The service and the method,
+  the authority, the metadata without its credentials, and a unary call's
+  request message. You write no code to say which customer or record a
+  call touches: that is in the message the check carries.
 - **Two tokens travel as metadata.** A caller who has justified their
   access sends a context token in `sensive-context-token`. A
   response the checker decided carries its signed decision token in
@@ -53,7 +50,7 @@ import (
 ## 1. Describe your methods
 
 Import the Sensive options, declare the application once per service, and
-put an `operation` on each method that touches data:
+put an `operation` on each method:
 
 ```protobuf
 syntax = "proto3";
@@ -81,7 +78,6 @@ service Transactions {
         subjects: [USER]
         source_details: [USER]
       }
-      owner_field: "account_id"
     };
   }
 }
@@ -91,23 +87,20 @@ message ListTransactionsRequest {
 }
 ```
 
-- `application` names the application in your policies and the access
-  log, with its categories. `default_application` on the file applies to
-  every service in it that declares none.
-- `capability` says what the method does with data, whoever calls it:
-  where the data comes from, what role it plays, and what the method does
-  with it.
-- `usage` says how your organization uses the method: whose data it is
-  (`subjects`, required on every method) and, when the data comes from
-  your application's users, which of their data (`source_details`, present
-  exactly when `sources` contains `APPLICATION_USER`). A `subjects` that
-  contains `NONE` contains nothing else.
-- `owner_field` names the request's string field that holds the owner's
-  key. A method whose request has no single such field sets
-  `has_owner: true` instead and gets a resolver of its own (step 3).
-- `name` is the operation's name in policies and the access log. It
-  defaults to the method's full name,
-  `acme.ledger.v1.Transactions.ListTransactions`.
+- `application` is your application's `name`, one spelling per
+  application, and its `categories`: broad labels for the kind of thing it
+  is, such as `financial` or `infrastructure`. `default_application` on
+  the file applies to every service in it that declares none.
+- `capability` is what the data is and what the method does with it, true
+  of your application whoever uses it:
+  - `sources`: where the data comes from.
+  - `semantic_roles`: the nature of the data.
+  - `action_types`: the method's effect: create, read, update, delete or
+    list.
+- `usage` is how your organization uses the method. Optional:
+  - `subjects`: who the data is about.
+  - `source_details`: who produced the data, when it comes from your
+    application's users.
 
 Every value is defined by its comment in
 `proto/sensive/taxonomy/v1/taxonomy.proto`, and every option and rule in
@@ -136,64 +129,29 @@ alone.
 ## 2. Recognize who is calling
 
 ```go
-func principal(_ context.Context, md metadata.MD, _ string) *sensivegrpc.Actor {
+func principal(_ context.Context, md metadata.MD, _ string) *accessv2.Principal {
     if v := md.Get("x-workforce-user"); len(v) > 0 && v[0] != "" { // set only by a trusted hop
-        return sensivegrpc.Human(v[0])
+        return &accessv2.Principal{Email: proto.String(v[0])}
     }
     return nil
 }
 ```
 
+The resolver returns the check's principal: the employee's or agent's
+`Email`, and the `Issuer` and `Claims` of the credential your service
+verified. Send whichever you have.
+
 The resolver runs on every call, so it stays synchronous and does no I/O.
-Return an actor only when a verified source positively identifies one,
+Return a principal only when a verified source positively identifies one,
 never because a field is missing. A call the resolver does not recognize
 is not checked, so internal traffic has to carry a signal your
 infrastructure sets and outside callers cannot. A resolver that panics is
 treated as returning `nil`.
 
-| Actor | Meaning |
-|---|---|
-| `sensivegrpc.Human(email)` | An employee, by their workforce email |
-| `sensivegrpc.Agent(issuer, id)` | An internal AI agent |
-| `.WithEmail(email)` | The agent's own email identity |
-| `.WithOnBehalfOf(email)` | The employee an agent acts for, under a verified delegation; access is evaluated as that employee |
-| `.WithSource(s)` | Which signal identified the actor, for logs only |
-
-Policies are keyed on email, so an agent with neither an email nor an
-employee it acts for cannot be checked, and in `ENFORCED` mode its calls
-are denied.
-
-## 3. Find the owner
+## 3. Install the interceptors
 
 ```go
-func owner(ctx context.Context, key string) (*accessv1.Owner, error) {
-    account, err := accounts.Get(ctx, key)
-    if err != nil {
-        return nil, err
-    }
-    return sensiveclient.OwnerID(account.CustomerID), nil
-}
-```
-
-One lookup serves every method with an `owner_field`: the interceptor reads
-that field from the request and passes its value. An empty field is no
-owner, and the lookup is not called. Return `sensiveclient.OwnerID(id)` or
-`sensiveclient.OwnerEmail(email)`, setting both fields of the `Owner` when you know
-both; `nil, nil` for no owner; or an error, which fails the check.
-
-A method with `has_owner` gets a resolver of its own, typed by its request:
-
-```go
-sensivegrpc.Owner(ledgerpb.Transactions_Transfer_FullMethodName,
-    func(ctx context.Context, req *ledgerpb.TransferRequest) (*accessv1.Owner, error) {
-        return sensiveclient.OwnerID(req.GetSource().GetCustomerId()), nil
-    })
-```
-
-## 4. Install the interceptors
-
-```go
-gate, err := sensivegrpc.FromEnv(sensiveaws.Identity(), principal, sensivegrpc.OwnerLookup(owner))
+gate, err := sensivegrpc.FromEnv(sensiveaws.Identity(), principal)
 if err != nil {
     log.Fatal(err)
 }
@@ -212,16 +170,20 @@ if err := gate.Verify(server); err != nil {
 
 - **The first argument is the service's identity**, which the checks
   carry: here the AWS role it runs as, from
-  `github.com/sensive/sensive-go/identity/aws`. Step 5 says which to
+  `github.com/sensive/sensive-go/identity/aws`. Step 4 says which to
   pass.
 - **Chain the interceptors after your authentication**, so the resolver
   sees an authenticated call.
 - **`Verify`** runs once, after every service is registered and before
-  `Serve`. It checks every annotation, that every method with an owner can
-  resolve it and every resolver you registered is used, and that no
-  streaming method declares an owner. It returns every problem, joined,
+  `Serve`. It checks every annotation. It returns every problem, joined,
   and logs one line of coverage naming the methods that are not gated:
   `sensive_coverage gated=N ungated=M ungated_methods=[...]`.
+- **Options say what a check leaves out.** By default it carries every
+  metadata key but `authorization`, `proxy-authorization`, `cookie` and
+  the context token. `sensivegrpc.WithoutMetadata("x-api-key")` leaves
+  out any other key that carries a secret in your service, and with no
+  key named, all of the metadata. `sensivegrpc.WithoutBody()` leaves out
+  the request message, which is also left out when it is over 1 MiB.
 - **`Close`**, once the server has stopped, closes the client the
   interceptors built, first sending the `LOG_ONLY` checks still in flight.
 - **`New(cfg, opts...)`** builds the interceptors from a `Config`: the
@@ -230,7 +192,11 @@ if err := gate.Verify(server); err != nil {
   options of its own or shared with other code, or a stand-in for tests. A
   `Checker` you pass is yours to close.
 
-## 5. Configure the deployment
+`sensiveclient` is `github.com/sensive/sensive-go/client`. A service imports
+it only for what this page names from it: a `Checker` of its own, an
+identity other than one platform's, and the error `FromEnv` returns.
+
+## 4. Configure the deployment
 
 The client reads its settings from the environment, and only from it:
 
@@ -269,13 +235,11 @@ decide as you intend.
 | Allowed | The handler runs | In the response header metadata, in `ENFORCED` mode |
 | Denied by policy | Fails with `PermissionDenied`, reason `ACCESS_DENIED` | In the response header metadata and the error |
 | The checker cannot be reached, times out or fails | Fails with `PermissionDenied`, reason `CHECKER_UNAVAILABLE` | None |
-| An agent with no identity policies can evaluate | Fails with `PermissionDenied`, reason `ACTOR_NOT_EVALUABLE` | None |
-| An invalid annotation, or an owner lookup or resolver that fails or panics | Fails with `PermissionDenied`, reason `MISCONFIGURED` | None |
+| An invalid annotation | Fails with `PermissionDenied`, reason `MISCONFIGURED` | None |
 
-The last three deny in `ENFORCED` mode only; in `LOG_ONLY` and `DISABLED`
-mode the call proceeds. A call with no actor always proceeds, even to a
-method whose annotation is invalid. A panic in your owner code never
-crashes the server.
+The last two deny in `ENFORCED` mode only; in `LOG_ONLY` and `DISABLED`
+mode the call proceeds. A call with no principal always proceeds, even to a
+method whose annotation is invalid.
 
 A denial's status carries an `errdetails.ErrorInfo` in the domain
 `sensive.ai` with the reason and, for `ACCESS_DENIED`, the decision token,
@@ -289,7 +253,7 @@ if reason, token, ok := sensivegrpc.Denial(err); ok {
 ```
 
 Streams are checked once, when they open, before any message, so a
-streaming method has no owner.
+stream's check carries no request message.
 
 ## Behind a gateway
 

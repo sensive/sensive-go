@@ -196,25 +196,20 @@ identity := sensiveclient.NewIdentity(sensiveclient.Platform{
 ```go
 import (
     sensiveclient "github.com/sensive/sensive-go/client"
-    accessv1 "github.com/sensive/sensive-go/client/gen/sensive/access/v1"
-    taxonomyv1 "github.com/sensive/sensive-go/client/gen/sensive/taxonomy/v1"
+    accessv2 "github.com/sensive/sensive-go/client/gen/sensive/access/v2"
     "google.golang.org/protobuf/proto"
 )
 
-result := client.CheckAccess(ctx, &accessv1.AccessCheckRequest{
-    Principal:   &accessv1.Principal{Email: proto.String("jane@acme.com")},
-    Application: proto.String("ledger"),
-    Operation:   proto.String("customer.transactions.list"),
-    Capability: &taxonomyv1.CapabilityDescriptors{
-        Sources:       []taxonomyv1.Source_Value{taxonomyv1.Source_APPLICATION_USER},
-        SemanticRoles: []taxonomyv1.SemanticRole_Value{taxonomyv1.SemanticRole_CORE_CONTENT},
-        ActionTypes:   []taxonomyv1.ActionType_Value{taxonomyv1.ActionType_LIST},
+result := client.CheckAccess(ctx, &accessv2.CheckAccessRequest{
+    Principal: &accessv2.Principal{Email: proto.String("jane@acme.com")},
+    Action: &accessv2.Action{
+        Protocol: &accessv2.Action_Http{
+            Http: &accessv2.HttpRequest{
+                Method: proto.String(r.Method),
+                Uri:    proto.String("https://ledger.acme.internal" + r.URL.RequestURI()),
+            },
+        },
     },
-    Usage: &taxonomyv1.UsageDescriptors{
-        Subjects:      []taxonomyv1.Subject_Value{taxonomyv1.Subject_USER},
-        SourceDetails: []taxonomyv1.SourceDetail_Value{taxonomyv1.SourceDetail_USER},
-    },
-    Owner:        sensiveclient.OwnerID("cust_123"),
     ContextToken: proto.String(contextToken),
 })
 
@@ -226,15 +221,68 @@ if !result.Allowed() {
 
 | Field | What it is |
 |---|---|
-| `Principal` | The employee or AI agent asking, by email |
-| `Application` | The application's name in your policies and the access log |
-| `Operation` | The operation's name in your policies and the access log |
-| `Capability` | What the operation does with data, whoever calls it |
-| `Categories` | The application's categories, from the taxonomy's category values; optional |
-| `Usage` | How your organization uses the operation: whose data it is (`Subjects`, required) and, when the data comes from your application's users, which of their data (`SourceDetails`) |
-| `Owner` | The customer whose data the request touches, when it names one: `sensiveclient.OwnerID(id)` or `sensiveclient.OwnerEmail(email)`, with both fields set when you know both |
-| `ResourceId` | The specific resource the request touches, when it names one |
+| `Principal` | The employee or AI agent acting: their `Email`, and the `Issuer` and `Claims` of the credential your service verified. Send whichever you have; all three go together |
+| `Action` | The request they sent, by its protocol: an `HttpRequest` or a `GrpcRequest` |
+| `Annotations` | What you declare about the operation in the taxonomy's vocabulary: its `Capability`, the application's `Categories` and your `Usage`; optional |
 | `ContextToken` | The context token the caller sent, in the `sensive-context-token` header; unset when there is none |
+| `Endpoint` | The device the principal is acting from, when your service knows it |
+| `Details` | Anything else your service knows about the check, as names and values in its own words. Recorded, and never read for a decision. Never a credential |
+
+Send the request with what it carried: an HTTP request's headers and body,
+a gRPC call's metadata and message. Leave out any header that carries a
+credential; the checker refuses a check that includes `authorization`,
+`proxy-authorization`, `cookie` or `sensive-context-token`.
+
+### What else a check can carry
+
+Add what you declare about the operation, and the device the principal is
+acting from, when your service has them:
+
+```go
+result := client.CheckAccess(ctx, &accessv2.CheckAccessRequest{
+    // The principal and the action, as above.
+    Annotations: &accessv2.Annotations{
+        Capability: &taxonomyv1.CapabilityDescriptors{
+            Sources:       []taxonomyv1.Source_Value{taxonomyv1.Source_APPLICATION_USER},
+            SemanticRoles: []taxonomyv1.SemanticRole_Value{taxonomyv1.SemanticRole_CORE_CONTENT},
+            ActionTypes:   []taxonomyv1.ActionType_Value{taxonomyv1.ActionType_LIST},
+        },
+        Categories: []string{"financial"},
+        Usage: &taxonomyv1.UsageDescriptors{
+            Subjects:      []taxonomyv1.Subject_Value{taxonomyv1.Subject_USER},
+            SourceDetails: []taxonomyv1.SourceDetail_Value{taxonomyv1.SourceDetail_USER},
+        },
+    },
+    Endpoint: &accessv2.Endpoint{
+        Address: proto.String("203.0.113.7"),
+        Device: &accessv2.Device{
+            Issuer:    proto.String("https://acme.jamfcloud.com"),
+            Namespace: proto.String("serial-number"),
+            Id:        proto.String("C02XK0AAJGH6"),
+        },
+    },
+})
+```
+
+`taxonomyv1` is `github.com/sensive/sensive-go/client/gen/sensive/taxonomy/v1`.
+
+### An action `Action` cannot describe yet
+
+Every check is of an action, and `Action` covers the kinds supported so
+far: an HTTP request and a gRPC call. Leave it out only
+when it cannot describe what the principal is doing yet, and send what you
+know in `Details`:
+
+```go
+result := client.CheckAccess(ctx, &accessv2.CheckAccessRequest{
+    Principal: &accessv2.Principal{Email: proto.String("jane@acme.com")},
+    Details:   map[string]string{"type": "DATABASE", "name": "payments/production", "level": "READ"},
+})
+```
+
+Without an action the checker cannot enforce policy in any meaningful way,
+so it allows the check. It still records it in the access log, where
+discovery reads it.
 
 Every taxonomy value is defined by its comment in
 `proto/sensive/taxonomy/v1/taxonomy.proto`. In Go a value is named for its
@@ -266,11 +314,6 @@ Act on `result.Decision` alone. `result.Source` says where a result came
 from (`SourceChecker`, `SourceTimeout`, `SourceFailure` or `SourceMode`),
 and `result.Err` holds the failure behind a timeout or failure; both are
 for logging.
-
-When you cannot build a request at all, because the lookup of the owner
-failed for example, `client.Failed(cause)` is the result to act on: `DENY`
-in `ENFORCED` mode and `ALLOW` in the other two, the same as a check that
-failed.
 
 ## Testing
 

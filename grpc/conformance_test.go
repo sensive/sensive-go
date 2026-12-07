@@ -21,8 +21,7 @@ import (
 	"strings"
 	"testing"
 
-	sensiveclient "github.com/sensive/sensive-go/client"
-	accessv1 "github.com/sensive/sensive-go/client/gen/sensive/access/v1"
+	accessv2 "github.com/sensive/sensive-go/client/gen/sensive/access/v2"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protodesc"
@@ -41,15 +40,13 @@ const (
 )
 
 type conformanceCase struct {
-	Name   string            `yaml:"name"`
-	Method string            `yaml:"method"`
-	Actor  string            `yaml:"actor"`
-	Owner  map[string]string `yaml:"owner"`
+	Name   string `yaml:"name"`
+	Method string `yaml:"method"`
+	Actor  string `yaml:"actor"`
 	Expect struct {
-		Request    any    `yaml:"request"`
-		Error      string `yaml:"error"`
-		Ungated    bool   `yaml:"ungated"`
-		OwnerField string `yaml:"owner_field"`
+		Request any    `yaml:"request"`
+		Error   string `yaml:"error"`
+		Ungated bool   `yaml:"ungated"`
 	} `yaml:"expect"`
 }
 
@@ -135,20 +132,7 @@ func TestConformance(t *testing.T) {
 				if err != nil {
 					t.Fatalf("annotation: %v", err)
 				}
-				gotField := ""
-				if ann.OwnerField != nil {
-					gotField = string(ann.OwnerField.Name())
-				}
-				if gotField != tc.Expect.OwnerField {
-					t.Fatalf("owner field = %q, want %q", gotField, tc.Expect.OwnerField)
-				}
-				var owner *accessv1.Owner
-				if id, ok := tc.Owner["id"]; ok {
-					owner = sensiveclient.OwnerID(id)
-				} else if email, ok := tc.Owner["email"]; ok {
-					owner = sensiveclient.OwnerEmail(email)
-				}
-				got := asJSON(t, ann.Request(tc.Actor, owner))
+				got := asJSON(t, ann.Request(&accessv2.Principal{Email: proto.String(tc.Actor)}, callOf(ann.FullMethod)))
 				want := asJSON(t, tc.Expect.Request)
 				if !reflect.DeepEqual(got, want) {
 					g, _ := json.MarshalIndent(got, "", "  ")
@@ -163,5 +147,12 @@ func TestConformance(t *testing.T) {
 func TestFullNameOf(t *testing.T) {
 	if got := fullNameOf("/conformance.v1.Ledger/ListTransactions"); got != "conformance.v1.Ledger.ListTransactions" {
 		t.Errorf("fullNameOf = %q", got)
+	}
+}
+
+func TestCallOf(t *testing.T) {
+	got := callOf("/conformance.v1.Ledger/ListTransactions")
+	if got.GetService() != "conformance.v1.Ledger" || got.GetMethod() != "ListTransactions" {
+		t.Errorf("callOf = %v", got)
 	}
 }

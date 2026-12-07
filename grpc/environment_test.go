@@ -21,7 +21,7 @@ import (
 	"testing"
 
 	sensiveclient "github.com/sensive/sensive-go/client"
-	accessv1 "github.com/sensive/sensive-go/client/gen/sensive/access/v1"
+	accessv2 "github.com/sensive/sensive-go/client/gen/sensive/access/v2"
 	conformancev1 "github.com/sensive/sensive-go/grpc/internal/conformancepb/conformance/v1"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
@@ -67,7 +67,7 @@ func readContract(t *testing.T) (checks, failures []struct {
 // resultChecker is a client that returns one result for every check.
 type resultChecker struct{ result sensiveclient.Result }
 
-func (r resultChecker) CheckAccess(context.Context, *accessv1.AccessCheckRequest) sensiveclient.Result {
+func (r resultChecker) CheckAccess(context.Context, *accessv2.CheckAccessRequest) sensiveclient.Result {
 	return r.result
 }
 
@@ -75,7 +75,7 @@ func (r resultChecker) Failed(error) sensiveclient.Result { return r.result }
 
 func asResult(c contractResult) sensiveclient.Result {
 	result := sensiveclient.Result{
-		Decision: accessv1.AccessDecision_Value(accessv1.AccessDecision_Value_value[c.Decision]),
+		Decision: accessv2.AccessDecision_Value(accessv2.AccessDecision_Value_value[c.Decision]),
 		Source:   sensiveclient.Source(c.Source),
 	}
 	if c.Token {
@@ -116,23 +116,21 @@ func TestTheClientsResultDecidesACheckThatCouldNotBeBuilt(t *testing.T) {
 	_, failures := readContract(t)
 	for _, tc := range failures {
 		t.Run(tc.Name, func(t *testing.T) {
-			// An agent with no identity policies can evaluate is a check the
-			// runtime cannot build.
-			h := newHarness(t, Config{
-				Checker: resultChecker{asResult(tc.Result)},
-				PrincipalResolver: func(context.Context, metadata.MD, string) *Actor {
-					return Agent("https://login.example.com", "copilot")
-				},
+			// A method whose annotation is invalid is a check the runtime
+			// cannot build.
+			h := newHarnessWith(t, Config{Checker: resultChecker{asResult(tc.Result)}}, func(s *grpc.Server) {
+				conformancev1.RegisterMalformedServer(s, conformancev1.UnimplementedMalformedServer{})
 			})
-			_, err := h.client.GetBalance(context.Background(), &conformancev1.GetBalanceRequest{})
+			malformed := conformancev1.NewMalformedClient(dial(t, h))
+			_, err := malformed.NoneBesideUser(asWorkforce(context.Background(), "agent@example.com"), &conformancev1.PingRequest{})
 			if tc.Result.Decision == "ALLOW" {
-				if err != nil {
-					t.Fatalf("an ALLOW was refused: %v", err)
+				if status.Code(err) != codes.Unimplemented {
+					t.Fatalf("an ALLOW did not reach the handler: %v", err)
 				}
 				return
 			}
-			if reason, _, ok := Denial(err); !ok || reason != ReasonUnevaluableActor {
-				t.Fatalf("err = %v, want PermissionDenied with %s", err, ReasonUnevaluableActor)
+			if reason, _, ok := Denial(err); !ok || reason != ReasonMisconfigured {
+				t.Fatalf("err = %v, want PermissionDenied with %s", err, ReasonMisconfigured)
 			}
 		})
 	}

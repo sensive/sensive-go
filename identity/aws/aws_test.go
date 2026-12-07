@@ -30,7 +30,7 @@ import (
 	"time"
 
 	sensiveclient "github.com/sensive/sensive-go/client"
-	accessv1 "github.com/sensive/sensive-go/client/gen/sensive/access/v1"
+	accessv2 "github.com/sensive/sensive-go/client/gen/sensive/access/v2"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/protobuf/proto"
@@ -224,14 +224,14 @@ func TestDetectionFollowsTheContract(t *testing.T) {
 // checker is a Dynamic Access Checker that keeps the authorization each
 // check carries.
 type checker struct {
-	accessv1.UnimplementedAuthorizationServiceServer
+	accessv2.UnimplementedAccessServiceServer
 	carried chan []string
 }
 
-func (c *checker) CheckAccess(ctx context.Context, _ *accessv1.AccessCheckRequest) (*accessv1.AccessCheckResponse, error) {
+func (c *checker) CheckAccess(ctx context.Context, _ *accessv2.CheckAccessRequest) (*accessv2.CheckAccessResponse, error) {
 	md, _ := metadata.FromIncomingContext(ctx)
 	c.carried <- md.Get("authorization")
-	return &accessv1.AccessCheckResponse{Result: accessv1.AccessDecision_ALLOW.Enum(), DecisionToken: proto.String("t")}, nil
+	return &accessv2.CheckAccessResponse{Result: accessv2.AccessDecision_ALLOW.Enum(), DecisionToken: proto.String("t")}, nil
 }
 
 func TestTheIdentityGivesTheClientsChecksSTSsToken(t *testing.T) {
@@ -242,7 +242,7 @@ func TestTheIdentityGivesTheClientsChecksSTSsToken(t *testing.T) {
 	}
 	c := &checker{carried: make(chan []string, 1)}
 	server := grpc.NewServer()
-	accessv1.RegisterAuthorizationServiceServer(server, c)
+	accessv2.RegisterAccessServiceServer(server, c)
 	go func() { _ = server.Serve(lis) }()
 	t.Cleanup(server.Stop)
 	origin := "http://" + lis.Addr().String()
@@ -258,7 +258,7 @@ func TestTheIdentityGivesTheClientsChecksSTSsToken(t *testing.T) {
 		t.Fatalf("FromEnv: %v", err)
 	}
 	t.Cleanup(func() { _ = client.Close() })
-	if result := client.CheckAccess(context.Background(), &accessv1.AccessCheckRequest{}); !result.Allowed() {
+	if result := client.CheckAccess(context.Background(), &accessv2.CheckAccessRequest{}); !result.Allowed() {
 		t.Fatalf("result = %+v", result)
 	}
 	if got := <-c.carried; len(got) != 1 || got[0] != "Bearer "+jwtFor(origin) {

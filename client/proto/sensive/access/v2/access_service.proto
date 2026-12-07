@@ -1,0 +1,118 @@
+// Copyright 2026 Sensive, Inc.
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+// The Dynamic Access Checker's access check: an application asks whether a
+// principal may take an action.
+
+syntax = "proto3";
+
+// Real-time access control API for Sensive.
+//
+// The Dynamic Access Checker evaluates access requests against the
+// organization's policies to decide whether a principal is allowed or denied
+// an action.
+//
+// Applications integrate through an SDK (recommended) or call the API
+// directly.
+package sensive.access.v2;
+
+import "sensive/access/v2/access.proto";
+
+option go_package = "github.com/sensive/sensive-go/client/gen/sensive/access/v2;accessv2";
+
+// Real-time access control decisions
+service AccessService {
+  // Decides whether a principal is allowed an action, under the
+  // organization's policy. The checker records every decision in the
+  // access log and returns a signed decision token. An operation that takes
+  // more than one kind of action (`sensive.taxonomy.v1.ActionType`) is
+  // allowed only when policy allows each.
+  //
+  // Send a check only for an internal actor: a workforce person or an
+  // internal AI agent, whom the application has positively identified as
+  // one. Never send one for the product's own traffic, its end users and
+  // the services that call it as themselves, so the checker is never on
+  // their path.
+  rpc CheckAccess(CheckAccessRequest) returns (CheckAccessResponse);
+}
+
+// One action a principal is taking, as the application that receives it
+// observes it.
+message CheckAccessRequest {
+  // Who is acting.
+  Principal principal = 1;
+
+  // What they are doing. Send it whenever `Action` can describe it.
+  //
+  // Absent only when `Action` cannot describe what the principal is doing
+  // yet: every check is of an action, and `Action` covers the kinds
+  // supported so far. Without one the checker cannot enforce policy in any
+  // meaningful way, so it allows the check. It still records the check in
+  // the access log, where discovery reads it, so send what the application
+  // knows in `details`.
+  Action action = 2;
+
+  // The context token, issued by Sensive and opaque to the application.
+  // Forward it unchanged from the `Sensive-Context-Token` header of the
+  // request being checked; absent when that request carries none.
+  optional string context_token = 4;
+
+  // What the application declares about the operation. Optional.
+  Annotations annotations = 5;
+
+  // The device the principal is acting from. Absent when the application
+  // does not observe it.
+  Endpoint endpoint = 6;
+
+  // Whether the application acts on the decision: the SDK's `SENSIVE_MODE`. The
+  // decision is made and recorded the same either way; the access log
+  // records the mode with it. Absent reads as ENFORCED.
+  optional Mode.Value mode = 7;
+
+  // Anything else the application knows about the check that no other
+  // field holds, as names and values in the application's own words,
+  // unchanged: the fields of its own permission model, for one. Optional.
+  // The checker records them in the access log and does not read them, so
+  // no decision depends on them. Never a credential or a secret.
+  map<string, string> details = 8;
+}
+
+// Response to an access check request
+message CheckAccessResponse {
+  // The decision.
+  optional AccessDecision.Value result = 1;
+
+  // Signed JWT decision token (RS256, JOSE header `typ: sensive-decision+jwt`),
+  // minted for every decision — ALLOW and DENY alike. Base64-decode the
+  // payload for the non-sensitive claims (jti, decision, application, and
+  // denialReason when denied). The `jti` also keys the decision's access-log
+  // record. A DENY token additionally carries an `enc` claim — a
+  // JWE-encrypted blob with sensitive denial context that only the Approval
+  // API can decrypt. See the DecisionTokenPayload schema for the full
+  // structure.
+  optional string decision_token = 2;
+}
+
+// Error response
+message ErrorResponse {
+  // Human-readable error message describing what went wrong
+  optional string error = 1;
+
+  // Machine-readable error code: `invalid_argument` (the request is
+  // malformed), `unauthenticated` (no credential), `permission_denied` (the
+  // credential lacks the permission), `resource_exhausted` (the request is
+  // too large), `unavailable` (the service cannot answer) or `internal`
+  // (an error inside the service)
+  optional string code = 2;
+}

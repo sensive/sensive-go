@@ -27,6 +27,7 @@ const (
 	Ledger_GetBalance_FullMethodName       = "/conformance.v1.Ledger/GetBalance"
 	Ledger_GetStatement_FullMethodName     = "/conformance.v1.Ledger/GetStatement"
 	Ledger_Tail_FullMethodName             = "/conformance.v1.Ledger/Tail"
+	Ledger_GetMemo_FullMethodName          = "/conformance.v1.Ledger/GetMemo"
 	Ledger_Health_FullMethodName           = "/conformance.v1.Ledger/Health"
 )
 
@@ -36,15 +37,20 @@ const (
 //
 // A service with its own application: the common shape.
 type LedgerClient interface {
-	// Every descriptor, the default operation name, and an owner.
+	// Every descriptor.
 	ListTransactions(ctx context.Context, in *ListTransactionsRequest, opts ...grpc.CallOption) (*ListTransactionsResponse, error)
-	// An operation name override, several values per set, no owner, no
-	// source details because the source is not the application's user.
+	// Several values per set, and no source details because the source is
+	// not the application's user.
 	GetBalance(ctx context.Context, in *GetBalanceRequest, opts ...grpc.CallOption) (*GetBalanceResponse, error)
-	// The owner's key read from a request field, which implies an owner.
+	// A unary method whose request has fields, for a runtime's tests of the
+	// message a check carries.
 	GetStatement(ctx context.Context, in *GetStatementRequest, opts ...grpc.CallOption) (*GetStatementResponse, error)
-	// A server stream, gated at open with no owner.
+	// A server stream, gated at open.
 	Tail(ctx context.Context, in *TailRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[TailResponse], error)
+	// No usage record, which every usage descriptor being optional allows,
+	// and so no source details, though the data comes from the
+	// application's user.
+	GetMemo(ctx context.Context, in *PingRequest, opts ...grpc.CallOption) (*PingResponse, error)
 	// No annotation: not gated.
 	Health(ctx context.Context, in *HealthRequest, opts ...grpc.CallOption) (*HealthResponse, error)
 }
@@ -106,6 +112,16 @@ func (c *ledgerClient) Tail(ctx context.Context, in *TailRequest, opts ...grpc.C
 // This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
 type Ledger_TailClient = grpc.ServerStreamingClient[TailResponse]
 
+func (c *ledgerClient) GetMemo(ctx context.Context, in *PingRequest, opts ...grpc.CallOption) (*PingResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(PingResponse)
+	err := c.cc.Invoke(ctx, Ledger_GetMemo_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *ledgerClient) Health(ctx context.Context, in *HealthRequest, opts ...grpc.CallOption) (*HealthResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(HealthResponse)
@@ -122,15 +138,20 @@ func (c *ledgerClient) Health(ctx context.Context, in *HealthRequest, opts ...gr
 //
 // A service with its own application: the common shape.
 type LedgerServer interface {
-	// Every descriptor, the default operation name, and an owner.
+	// Every descriptor.
 	ListTransactions(context.Context, *ListTransactionsRequest) (*ListTransactionsResponse, error)
-	// An operation name override, several values per set, no owner, no
-	// source details because the source is not the application's user.
+	// Several values per set, and no source details because the source is
+	// not the application's user.
 	GetBalance(context.Context, *GetBalanceRequest) (*GetBalanceResponse, error)
-	// The owner's key read from a request field, which implies an owner.
+	// A unary method whose request has fields, for a runtime's tests of the
+	// message a check carries.
 	GetStatement(context.Context, *GetStatementRequest) (*GetStatementResponse, error)
-	// A server stream, gated at open with no owner.
+	// A server stream, gated at open.
 	Tail(*TailRequest, grpc.ServerStreamingServer[TailResponse]) error
+	// No usage record, which every usage descriptor being optional allows,
+	// and so no source details, though the data comes from the
+	// application's user.
+	GetMemo(context.Context, *PingRequest) (*PingResponse, error)
 	// No annotation: not gated.
 	Health(context.Context, *HealthRequest) (*HealthResponse, error)
 	mustEmbedUnimplementedLedgerServer()
@@ -154,6 +175,9 @@ func (UnimplementedLedgerServer) GetStatement(context.Context, *GetStatementRequ
 }
 func (UnimplementedLedgerServer) Tail(*TailRequest, grpc.ServerStreamingServer[TailResponse]) error {
 	return status.Error(codes.Unimplemented, "method Tail not implemented")
+}
+func (UnimplementedLedgerServer) GetMemo(context.Context, *PingRequest) (*PingResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetMemo not implemented")
 }
 func (UnimplementedLedgerServer) Health(context.Context, *HealthRequest) (*HealthResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method Health not implemented")
@@ -244,6 +268,24 @@ func _Ledger_Tail_Handler(srv interface{}, stream grpc.ServerStream) error {
 // This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
 type Ledger_TailServer = grpc.ServerStreamingServer[TailResponse]
 
+func _Ledger_GetMemo_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(PingRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(LedgerServer).GetMemo(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Ledger_GetMemo_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(LedgerServer).GetMemo(ctx, req.(*PingRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _Ledger_Health_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(HealthRequest)
 	if err := dec(in); err != nil {
@@ -280,6 +322,10 @@ var Ledger_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "GetStatement",
 			Handler:    _Ledger_GetStatement_Handler,
+		},
+		{
+			MethodName: "GetMemo",
+			Handler:    _Ledger_GetMemo_Handler,
 		},
 		{
 			MethodName: "Health",
@@ -405,15 +451,9 @@ var Defaulted_ServiceDesc = grpc.ServiceDesc{
 const (
 	Malformed_NoneBesideUser_FullMethodName           = "/conformance.v1.Malformed/NoneBesideUser"
 	Malformed_DetailsWithoutUserSource_FullMethodName = "/conformance.v1.Malformed/DetailsWithoutUserSource"
-	Malformed_UserSourceWithoutDetails_FullMethodName = "/conformance.v1.Malformed/UserSourceWithoutDetails"
 	Malformed_EmptyCapability_FullMethodName          = "/conformance.v1.Malformed/EmptyCapability"
-	Malformed_NoSubjects_FullMethodName               = "/conformance.v1.Malformed/NoSubjects"
 	Malformed_RepeatedValue_FullMethodName            = "/conformance.v1.Malformed/RepeatedValue"
-	Malformed_NoUsage_FullMethodName                  = "/conformance.v1.Malformed/NoUsage"
 	Malformed_EnvironmentOnMethod_FullMethodName      = "/conformance.v1.Malformed/EnvironmentOnMethod"
-	Malformed_OwnerOnStream_FullMethodName            = "/conformance.v1.Malformed/OwnerOnStream"
-	Malformed_OwnerFieldMissing_FullMethodName        = "/conformance.v1.Malformed/OwnerFieldMissing"
-	Malformed_OwnerFieldNotString_FullMethodName      = "/conformance.v1.Malformed/OwnerFieldNotString"
 )
 
 // MalformedClient is the client API for Malformed service.
@@ -424,15 +464,9 @@ const (
 type MalformedClient interface {
 	NoneBesideUser(ctx context.Context, in *PingRequest, opts ...grpc.CallOption) (*PingResponse, error)
 	DetailsWithoutUserSource(ctx context.Context, in *PingRequest, opts ...grpc.CallOption) (*PingResponse, error)
-	UserSourceWithoutDetails(ctx context.Context, in *PingRequest, opts ...grpc.CallOption) (*PingResponse, error)
 	EmptyCapability(ctx context.Context, in *PingRequest, opts ...grpc.CallOption) (*PingResponse, error)
-	NoSubjects(ctx context.Context, in *PingRequest, opts ...grpc.CallOption) (*PingResponse, error)
 	RepeatedValue(ctx context.Context, in *PingRequest, opts ...grpc.CallOption) (*PingResponse, error)
-	NoUsage(ctx context.Context, in *PingRequest, opts ...grpc.CallOption) (*PingResponse, error)
 	EnvironmentOnMethod(ctx context.Context, in *PingRequest, opts ...grpc.CallOption) (*PingResponse, error)
-	OwnerOnStream(ctx context.Context, in *PingRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[PingResponse], error)
-	OwnerFieldMissing(ctx context.Context, in *PingRequest, opts ...grpc.CallOption) (*PingResponse, error)
-	OwnerFieldNotString(ctx context.Context, in *GetStatementRequest, opts ...grpc.CallOption) (*GetStatementResponse, error)
 }
 
 type malformedClient struct {
@@ -463,30 +497,10 @@ func (c *malformedClient) DetailsWithoutUserSource(ctx context.Context, in *Ping
 	return out, nil
 }
 
-func (c *malformedClient) UserSourceWithoutDetails(ctx context.Context, in *PingRequest, opts ...grpc.CallOption) (*PingResponse, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(PingResponse)
-	err := c.cc.Invoke(ctx, Malformed_UserSourceWithoutDetails_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
 func (c *malformedClient) EmptyCapability(ctx context.Context, in *PingRequest, opts ...grpc.CallOption) (*PingResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(PingResponse)
 	err := c.cc.Invoke(ctx, Malformed_EmptyCapability_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-func (c *malformedClient) NoSubjects(ctx context.Context, in *PingRequest, opts ...grpc.CallOption) (*PingResponse, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(PingResponse)
-	err := c.cc.Invoke(ctx, Malformed_NoSubjects_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -503,59 +517,10 @@ func (c *malformedClient) RepeatedValue(ctx context.Context, in *PingRequest, op
 	return out, nil
 }
 
-func (c *malformedClient) NoUsage(ctx context.Context, in *PingRequest, opts ...grpc.CallOption) (*PingResponse, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(PingResponse)
-	err := c.cc.Invoke(ctx, Malformed_NoUsage_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
 func (c *malformedClient) EnvironmentOnMethod(ctx context.Context, in *PingRequest, opts ...grpc.CallOption) (*PingResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(PingResponse)
 	err := c.cc.Invoke(ctx, Malformed_EnvironmentOnMethod_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-func (c *malformedClient) OwnerOnStream(ctx context.Context, in *PingRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[PingResponse], error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	stream, err := c.cc.NewStream(ctx, &Malformed_ServiceDesc.Streams[0], Malformed_OwnerOnStream_FullMethodName, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	x := &grpc.GenericClientStream[PingRequest, PingResponse]{ClientStream: stream}
-	if err := x.ClientStream.SendMsg(in); err != nil {
-		return nil, err
-	}
-	if err := x.ClientStream.CloseSend(); err != nil {
-		return nil, err
-	}
-	return x, nil
-}
-
-// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
-type Malformed_OwnerOnStreamClient = grpc.ServerStreamingClient[PingResponse]
-
-func (c *malformedClient) OwnerFieldMissing(ctx context.Context, in *PingRequest, opts ...grpc.CallOption) (*PingResponse, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(PingResponse)
-	err := c.cc.Invoke(ctx, Malformed_OwnerFieldMissing_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-func (c *malformedClient) OwnerFieldNotString(ctx context.Context, in *GetStatementRequest, opts ...grpc.CallOption) (*GetStatementResponse, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(GetStatementResponse)
-	err := c.cc.Invoke(ctx, Malformed_OwnerFieldNotString_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -570,15 +535,9 @@ func (c *malformedClient) OwnerFieldNotString(ctx context.Context, in *GetStatem
 type MalformedServer interface {
 	NoneBesideUser(context.Context, *PingRequest) (*PingResponse, error)
 	DetailsWithoutUserSource(context.Context, *PingRequest) (*PingResponse, error)
-	UserSourceWithoutDetails(context.Context, *PingRequest) (*PingResponse, error)
 	EmptyCapability(context.Context, *PingRequest) (*PingResponse, error)
-	NoSubjects(context.Context, *PingRequest) (*PingResponse, error)
 	RepeatedValue(context.Context, *PingRequest) (*PingResponse, error)
-	NoUsage(context.Context, *PingRequest) (*PingResponse, error)
 	EnvironmentOnMethod(context.Context, *PingRequest) (*PingResponse, error)
-	OwnerOnStream(*PingRequest, grpc.ServerStreamingServer[PingResponse]) error
-	OwnerFieldMissing(context.Context, *PingRequest) (*PingResponse, error)
-	OwnerFieldNotString(context.Context, *GetStatementRequest) (*GetStatementResponse, error)
 	mustEmbedUnimplementedMalformedServer()
 }
 
@@ -595,32 +554,14 @@ func (UnimplementedMalformedServer) NoneBesideUser(context.Context, *PingRequest
 func (UnimplementedMalformedServer) DetailsWithoutUserSource(context.Context, *PingRequest) (*PingResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method DetailsWithoutUserSource not implemented")
 }
-func (UnimplementedMalformedServer) UserSourceWithoutDetails(context.Context, *PingRequest) (*PingResponse, error) {
-	return nil, status.Error(codes.Unimplemented, "method UserSourceWithoutDetails not implemented")
-}
 func (UnimplementedMalformedServer) EmptyCapability(context.Context, *PingRequest) (*PingResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method EmptyCapability not implemented")
-}
-func (UnimplementedMalformedServer) NoSubjects(context.Context, *PingRequest) (*PingResponse, error) {
-	return nil, status.Error(codes.Unimplemented, "method NoSubjects not implemented")
 }
 func (UnimplementedMalformedServer) RepeatedValue(context.Context, *PingRequest) (*PingResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method RepeatedValue not implemented")
 }
-func (UnimplementedMalformedServer) NoUsage(context.Context, *PingRequest) (*PingResponse, error) {
-	return nil, status.Error(codes.Unimplemented, "method NoUsage not implemented")
-}
 func (UnimplementedMalformedServer) EnvironmentOnMethod(context.Context, *PingRequest) (*PingResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method EnvironmentOnMethod not implemented")
-}
-func (UnimplementedMalformedServer) OwnerOnStream(*PingRequest, grpc.ServerStreamingServer[PingResponse]) error {
-	return status.Error(codes.Unimplemented, "method OwnerOnStream not implemented")
-}
-func (UnimplementedMalformedServer) OwnerFieldMissing(context.Context, *PingRequest) (*PingResponse, error) {
-	return nil, status.Error(codes.Unimplemented, "method OwnerFieldMissing not implemented")
-}
-func (UnimplementedMalformedServer) OwnerFieldNotString(context.Context, *GetStatementRequest) (*GetStatementResponse, error) {
-	return nil, status.Error(codes.Unimplemented, "method OwnerFieldNotString not implemented")
 }
 func (UnimplementedMalformedServer) mustEmbedUnimplementedMalformedServer() {}
 func (UnimplementedMalformedServer) testEmbeddedByValue()                   {}
@@ -679,24 +620,6 @@ func _Malformed_DetailsWithoutUserSource_Handler(srv interface{}, ctx context.Co
 	return interceptor(ctx, in, info, handler)
 }
 
-func _Malformed_UserSourceWithoutDetails_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(PingRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(MalformedServer).UserSourceWithoutDetails(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: Malformed_UserSourceWithoutDetails_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(MalformedServer).UserSourceWithoutDetails(ctx, req.(*PingRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
 func _Malformed_EmptyCapability_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(PingRequest)
 	if err := dec(in); err != nil {
@@ -711,24 +634,6 @@ func _Malformed_EmptyCapability_Handler(srv interface{}, ctx context.Context, de
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(MalformedServer).EmptyCapability(ctx, req.(*PingRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-func _Malformed_NoSubjects_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(PingRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(MalformedServer).NoSubjects(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: Malformed_NoSubjects_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(MalformedServer).NoSubjects(ctx, req.(*PingRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -751,24 +656,6 @@ func _Malformed_RepeatedValue_Handler(srv interface{}, ctx context.Context, dec 
 	return interceptor(ctx, in, info, handler)
 }
 
-func _Malformed_NoUsage_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(PingRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(MalformedServer).NoUsage(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: Malformed_NoUsage_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(MalformedServer).NoUsage(ctx, req.(*PingRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
 func _Malformed_EnvironmentOnMethod_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(PingRequest)
 	if err := dec(in); err != nil {
@@ -783,53 +670,6 @@ func _Malformed_EnvironmentOnMethod_Handler(srv interface{}, ctx context.Context
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(MalformedServer).EnvironmentOnMethod(ctx, req.(*PingRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-func _Malformed_OwnerOnStream_Handler(srv interface{}, stream grpc.ServerStream) error {
-	m := new(PingRequest)
-	if err := stream.RecvMsg(m); err != nil {
-		return err
-	}
-	return srv.(MalformedServer).OwnerOnStream(m, &grpc.GenericServerStream[PingRequest, PingResponse]{ServerStream: stream})
-}
-
-// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
-type Malformed_OwnerOnStreamServer = grpc.ServerStreamingServer[PingResponse]
-
-func _Malformed_OwnerFieldMissing_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(PingRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(MalformedServer).OwnerFieldMissing(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: Malformed_OwnerFieldMissing_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(MalformedServer).OwnerFieldMissing(ctx, req.(*PingRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-func _Malformed_OwnerFieldNotString_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(GetStatementRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(MalformedServer).OwnerFieldNotString(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: Malformed_OwnerFieldNotString_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(MalformedServer).OwnerFieldNotString(ctx, req.(*GetStatementRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -850,44 +690,18 @@ var Malformed_ServiceDesc = grpc.ServiceDesc{
 			Handler:    _Malformed_DetailsWithoutUserSource_Handler,
 		},
 		{
-			MethodName: "UserSourceWithoutDetails",
-			Handler:    _Malformed_UserSourceWithoutDetails_Handler,
-		},
-		{
 			MethodName: "EmptyCapability",
 			Handler:    _Malformed_EmptyCapability_Handler,
-		},
-		{
-			MethodName: "NoSubjects",
-			Handler:    _Malformed_NoSubjects_Handler,
 		},
 		{
 			MethodName: "RepeatedValue",
 			Handler:    _Malformed_RepeatedValue_Handler,
 		},
 		{
-			MethodName: "NoUsage",
-			Handler:    _Malformed_NoUsage_Handler,
-		},
-		{
 			MethodName: "EnvironmentOnMethod",
 			Handler:    _Malformed_EnvironmentOnMethod_Handler,
 		},
-		{
-			MethodName: "OwnerFieldMissing",
-			Handler:    _Malformed_OwnerFieldMissing_Handler,
-		},
-		{
-			MethodName: "OwnerFieldNotString",
-			Handler:    _Malformed_OwnerFieldNotString_Handler,
-		},
 	},
-	Streams: []grpc.StreamDesc{
-		{
-			StreamName:    "OwnerOnStream",
-			Handler:       _Malformed_OwnerOnStream_Handler,
-			ServerStreams: true,
-		},
-	},
+	Streams:  []grpc.StreamDesc{},
 	Metadata: "conformance/v1/ledger.proto",
 }
