@@ -54,8 +54,12 @@ func checkFor(email string, p permission) *accessv2.CheckAccessRequest {
 			Protocol: &accessv2.Action_Http{
 				Http: &accessv2.HttpRequest{
 					Method: proto.String(p.Action),
-					Host:   proto.String("support.acme.internal"),
-					Path:   proto.String(p.Name),
+					Target: &accessv2.HttpRequest_Parts{
+						Parts: &accessv2.HttpTarget{
+							Host: proto.String("support.acme.internal"),
+							Path: proto.String(p.Name),
+						},
+					},
 				},
 			},
 		}
@@ -80,7 +84,7 @@ func Example_permissionService() {
 		case action.GetGrpc() != nil:
 			fmt.Println("grpc", action.GetGrpc().GetService(), action.GetGrpc().GetMethod())
 		case action.GetHttp() != nil:
-			fmt.Println("http", action.GetHttp().GetMethod(), action.GetHttp().GetHost(), action.GetHttp().GetPath())
+			fmt.Println("http", action.GetHttp().GetMethod(), action.GetHttp().GetParts().GetHost(), action.GetHttp().GetParts().GetPath())
 		default:
 			fmt.Println("no action:", check.GetDetails())
 		}
