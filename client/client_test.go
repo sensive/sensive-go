@@ -32,7 +32,7 @@ import (
 	"testing"
 	"time"
 
-	accessv1 "github.com/sensive/sensive-go/client/gen/sensive/access/v1"
+	accessv2 "github.com/sensive/sensive-go/client/gen/sensive/access/v2"
 	taxonomyv1 "github.com/sensive/sensive-go/client/gen/sensive/taxonomy/v1"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
@@ -44,28 +44,36 @@ import (
 
 // The request every SDK's documentation builds, with a context token
 // and no environment, which the client adds.
-func sampleRequest() *accessv1.AccessCheckRequest {
-	return &accessv1.AccessCheckRequest{
-		Principal:   &accessv1.Principal{Email: proto.String("agent@example.com")},
-		Application: proto.String("yobank-support-api"),
-		Operation:   proto.String("customer.transactions.list"),
-		Capability: &taxonomyv1.CapabilityDescriptors{
-			Sources:       []taxonomyv1.Source_Value{taxonomyv1.Source_APPLICATION_USER},
-			SemanticRoles: []taxonomyv1.SemanticRole_Value{taxonomyv1.SemanticRole_CORE_CONTENT},
-			ActionTypes:   []taxonomyv1.ActionType_Value{taxonomyv1.ActionType_LIST},
+func sampleRequest() *accessv2.CheckAccessRequest {
+	return &accessv2.CheckAccessRequest{
+		Principal: &accessv2.Principal{Email: proto.String("agent@example.com")},
+		Action: &accessv2.Action{
+			Protocol: &accessv2.Action_Grpc{
+				Grpc: &accessv2.GrpcRequest{
+					Service: proto.String("yobank.support.v1.Transactions"),
+					Method:  proto.String("ListTransactions"),
+				},
+			},
 		},
-		Usage: &taxonomyv1.UsageDescriptors{
-			Subjects:      []taxonomyv1.Subject_Value{taxonomyv1.Subject_USER},
-			SourceDetails: []taxonomyv1.SourceDetail_Value{taxonomyv1.SourceDetail_USER},
+		Annotations: &accessv2.Annotations{
+			Capability: &taxonomyv1.CapabilityDescriptors{
+				Sources:       []taxonomyv1.Source_Value{taxonomyv1.Source_APPLICATION_USER},
+				SemanticRoles: []taxonomyv1.SemanticRole_Value{taxonomyv1.SemanticRole_CORE_CONTENT},
+				ActionTypes:   []taxonomyv1.ActionType_Value{taxonomyv1.ActionType_LIST},
+			},
+			Usage: &taxonomyv1.UsageDescriptors{
+				Subjects:      []taxonomyv1.Subject_Value{taxonomyv1.Subject_USER},
+				SourceDetails: []taxonomyv1.SourceDetail_Value{taxonomyv1.SourceDetail_USER},
+			},
 		},
-		Owner:        OwnerID("cust_123"),
 		ContextToken: proto.String("jwe-token"),
+		Details:      map[string]string{"queue": "disputes"},
 	}
 }
 
 // arrival is one check as the fake checker received it.
 type arrival struct {
-	request       *accessv1.AccessCheckRequest
+	request       *accessv2.CheckAccessRequest
 	authorization []string // its authorization metadata
 }
 
@@ -73,19 +81,19 @@ type arrival struct {
 // arrives and answers as the test says: answer is called once the check is
 // let go, which is at once unless hold is set, until release is closed.
 type checker struct {
-	accessv1.UnimplementedAuthorizationServiceServer
+	accessv2.UnimplementedAccessServiceServer
 
-	answer  func(ctx context.Context) (*accessv1.AccessCheckResponse, error)
+	answer  func(ctx context.Context) (*accessv2.CheckAccessResponse, error)
 	hold    bool
 	release chan struct{}
 	arrived chan arrival
 }
 
-func newChecker(answer func(ctx context.Context) (*accessv1.AccessCheckResponse, error)) *checker {
+func newChecker(answer func(ctx context.Context) (*accessv2.CheckAccessResponse, error)) *checker {
 	return &checker{answer: answer, release: make(chan struct{}), arrived: make(chan arrival, 1024)}
 }
 
-func (c *checker) CheckAccess(ctx context.Context, req *accessv1.AccessCheckRequest) (*accessv1.AccessCheckResponse, error) {
+func (c *checker) CheckAccess(ctx context.Context, req *accessv2.CheckAccessRequest) (*accessv2.CheckAccessResponse, error) {
 	md, _ := metadata.FromIncomingContext(ctx)
 	c.arrived <- arrival{request: req, authorization: md.Get("authorization")}
 	if c.hold {
@@ -98,12 +106,12 @@ func (c *checker) CheckAccess(ctx context.Context, req *accessv1.AccessCheckRequ
 	return c.answer(ctx)
 }
 
-func answering(resp *accessv1.AccessCheckResponse, err error) func(context.Context) (*accessv1.AccessCheckResponse, error) {
-	return func(context.Context) (*accessv1.AccessCheckResponse, error) { return resp, err }
+func answering(resp *accessv2.CheckAccessResponse, err error) func(context.Context) (*accessv2.CheckAccessResponse, error) {
+	return func(context.Context) (*accessv2.CheckAccessResponse, error) { return resp, err }
 }
 
-func allow() *accessv1.AccessCheckResponse {
-	return &accessv1.AccessCheckResponse{Result: accessv1.AccessDecision_ALLOW.Enum(), DecisionToken: proto.String("decision-token")}
+func allow() *accessv2.CheckAccessResponse {
+	return &accessv2.CheckAccessResponse{Result: accessv2.AccessDecision_ALLOW.Enum(), DecisionToken: proto.String("decision-token")}
 }
 
 // serve runs the checker on a loopback port, over TLS when creds are given,
@@ -121,7 +129,7 @@ func serve(t *testing.T, c *checker, creds credentials.TransportCredentials) str
 		scheme = "https"
 	}
 	server := grpc.NewServer(opts...)
-	accessv1.RegisterAuthorizationServiceServer(server, c)
+	accessv2.RegisterAccessServiceServer(server, c)
 	go func() { _ = server.Serve(lis) }()
 	t.Cleanup(server.Stop)
 	return scheme + "://" + lis.Addr().String() + "/api/dac"
@@ -192,8 +200,8 @@ func TestTheRequestIsSentAsGivenWithTheEnvironmentAndMode(t *testing.T) {
 	got := (<-c.arrived).request
 
 	want := sampleRequest()
-	want.Usage.Environment = taxonomyv1.Environment_TEST_DATA.Enum()
-	want.Mode = accessv1.Mode_ENFORCED.Enum()
+	want.Annotations.Usage.Environment = taxonomyv1.Environment_TEST_DATA.Enum()
+	want.Mode = accessv2.Mode_ENFORCED.Enum()
 	if !proto.Equal(got, want) {
 		t.Errorf("the checker received %v", got)
 	}
@@ -286,7 +294,7 @@ func TestCloseRacesNoBackgroundCheck(t *testing.T) {
 func TestALogOnlyFailureIsLoggedOnceUntilOneSucceeds(t *testing.T) {
 	logged := captureLogs(t)
 	var failing atomic.Bool
-	c := newChecker(func(context.Context) (*accessv1.AccessCheckResponse, error) {
+	c := newChecker(func(context.Context) (*accessv2.CheckAccessResponse, error) {
 		if failing.Load() {
 			return nil, status.Error(codes.Unauthenticated, "no credential")
 		}
@@ -308,15 +316,6 @@ func TestALogOnlyFailureIsLoggedOnceUntilOneSucceeds(t *testing.T) {
 
 	if n := strings.Count(logged.String(), "a LOG_ONLY check failed"); n != 2 {
 		t.Errorf("logged %d failures, want one per run of them:\n%s", n, logged)
-	}
-}
-
-func TestOwnerHelpers(t *testing.T) {
-	if o := OwnerID("cust_1"); o.GetId() != "cust_1" || o.Email != nil {
-		t.Errorf("OwnerID = %v", o)
-	}
-	if o := OwnerEmail("a@example.com"); o.GetEmail() != "a@example.com" || o.Id != nil {
-		t.Errorf("OwnerEmail = %v", o)
 	}
 }
 

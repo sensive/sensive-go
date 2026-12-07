@@ -20,7 +20,7 @@ import (
 	"slices"
 	"strings"
 
-	accessv1 "github.com/sensive/sensive-go/client/gen/sensive/access/v1"
+	accessv2 "github.com/sensive/sensive-go/client/gen/sensive/access/v2"
 	taxonomyv1 "github.com/sensive/sensive-go/client/gen/sensive/taxonomy/v1"
 	sensivev1 "github.com/sensive/sensive-go/grpc/gen/sensive/v1"
 	"google.golang.org/protobuf/proto"
@@ -45,52 +45,46 @@ const (
 type Annotation struct {
 	// FullMethod is the method in gRPC's spelling, `/pkg.Service/Method`.
 	FullMethod string
-	// Input is the request message's full name, which an owner resolver's
-	// request type must match.
+	// Input is the request message's full name.
 	Input protoreflect.FullName
 	// Streaming is set for a client- or server-streaming method, which is
-	// gated at open and has no request message to resolve an owner from.
+	// gated at open, before any message.
 	Streaming bool
 
 	// Application and Categories come from the service's option, or the
 	// file's default.
 	Application string
 	Categories  []string
-	// Operation is the operation's name: the option's, or the method's full
-	// name with dots.
-	Operation string
 	// Capability is what the operation does with data.
 	Capability *taxonomyv1.CapabilityDescriptors
-	// Subjects is who the data is about, declared by every annotated method
-	// as every SDK requires; SourceDetails is who produced it, present
-	// exactly when the sources include the application's user.
+	// Subjects is who the data is about, and SourceDetails who produced it,
+	// present only when the sources include the application's user. Each is
+	// empty for a method that does not declare it.
 	Subjects      []taxonomyv1.Subject_Value
 	SourceDetails []taxonomyv1.SourceDetail_Value
-	// HasOwner says the request identifies the owner of the data it
-	// touches, resolved from OwnerField or by a resolver registered for the
-	// method.
-	HasOwner bool
-	// OwnerField is the request field that holds the owner's key, which the
-	// interceptor reads and passes to the service's owner lookup; nil when
-	// the method resolves its owner another way, or has none.
-	OwnerField protoreflect.FieldDescriptor
 }
 
 // Request is the access check for one call of the annotated method: the
-// actor's policy email and the owner the resolver found, if any. The
-// client adds the environment, from SENSIVE_ENVIRONMENT.
-func (a *Annotation) Request(email string, owner *accessv1.Owner) *accessv1.AccessCheckRequest {
-	return &accessv1.AccessCheckRequest{
-		Principal:   &accessv1.Principal{Email: proto.String(email)},
-		Application: proto.String(a.Application),
-		Operation:   proto.String(a.Operation),
-		Categories:  slices.Clone(a.Categories),
-		Capability:  proto.CloneOf(a.Capability),
-		Usage: &taxonomyv1.UsageDescriptors{
-			Subjects:      slices.Clone(a.Subjects),
-			SourceDetails: slices.Clone(a.SourceDetails),
+// principal, the call as it arrived, and what the method declares about
+// it. The client adds the environment, from
+// SENSIVE_ENVIRONMENT.
+func (a *Annotation) Request(principal *accessv2.Principal, call *accessv2.GrpcRequest) *accessv2.CheckAccessRequest {
+	usage := &taxonomyv1.UsageDescriptors{}
+	if len(a.Subjects) > 0 {
+		usage.Subjects = slices.Clone(a.Subjects)
+	}
+	if len(a.SourceDetails) > 0 {
+		usage.SourceDetails = slices.Clone(a.SourceDetails)
+	}
+	return &accessv2.CheckAccessRequest{
+		Principal: principal,
+		Action:    &accessv2.Action{Protocol: &accessv2.Action_Grpc{Grpc: call}},
+		Annotations: &accessv2.Annotations{
+			Application: proto.String(a.Application),
+			Capability:  proto.CloneOf(a.Capability),
+			Categories:  slices.Clone(a.Categories),
+			Usage:       usage,
 		},
-		Owner: owner,
 	}
 }
 
@@ -121,6 +115,16 @@ func fullNameOf(fullMethod string) protoreflect.FullName {
 	return protoreflect.FullName(strings.ReplaceAll(strings.TrimPrefix(fullMethod, "/"), "/", "."))
 }
 
+// callOf is the gRPC call a full method name names: the service and the
+// method of `/pkg.Service/Method`, the form grpc-go gives an interceptor.
+// The interceptor adds the authority, the metadata and the message where
+// the call has them.
+func callOf(fullMethod string) *accessv2.GrpcRequest {
+	name := strings.TrimPrefix(fullMethod, "/")
+	service, method, _ := strings.Cut(name, "/")
+	return &accessv2.GrpcRequest{Service: proto.String(service), Method: proto.String(method)}
+}
+
 // grpcMethodOf turns a method descriptor's full name into gRPC's spelling.
 func grpcMethodOf(method protoreflect.MethodDescriptor) string {
 	return "/" + string(method.Parent().FullName()) + "/" + string(method.Name())
@@ -143,15 +147,10 @@ func annotationOf(method protoreflect.MethodDescriptor) (*Annotation, error) {
 		FullMethod: full,
 		Input:      method.Input().FullName(),
 		Streaming:  method.IsStreamingClient() || method.IsStreamingServer(),
-		Operation:  strings.TrimSpace(op.GetName()),
-		HasOwner:   op.GetHasOwner(),
-	}
-	if ann.Operation == "" {
-		ann.Operation = string(method.FullName())
 	}
 
 	// The application: the service's, else the file's default.
-	service, _ := method.Parent().(protoreflect.ServiceDescriptor)
+	service := method.Parent().(protoreflect.ServiceDescriptor)
 	var app *sensivev1.Application
 	if o := service.Options(); o != nil && proto.HasExtension(o, sensivev1.E_Application) {
 		app, _ = proto.GetExtension(o, sensivev1.E_Application).(*sensivev1.Application)
@@ -182,54 +181,31 @@ func annotationOf(method protoreflect.MethodDescriptor) (*Annotation, error) {
 	}
 	ann.Capability = proto.CloneOf(cap)
 
-	// The usage descriptors: declared per method except the environment.
-	// Subjects are required, as every SDK requires them: a route declares
-	// who its data is about, and only a proxied application nobody has
-	// annotated sends none.
+	// The usage descriptors: optional, as each of its sets is, and never
+	// the environment. The two rules here are the checker's own: NONE
+	// stands alone among the subjects, and source details appear only
+	// beside the application's user as a source.
 	usage := op.GetUsage()
-	if usage == nil {
-		return nil, fail("`usage` is not set")
-	}
-	if usage.Environment != nil {
+	if usage != nil && usage.Environment != nil {
 		return nil, fail("usage.environment is set on the method; the environment is the deployment's configuration")
 	}
-	subjects := usage.GetSubjects()
-	if err := checkSet(subjects); err != nil {
-		return nil, fail("usage.subjects %v", err)
+	if subjects := usage.GetSubjects(); len(subjects) > 0 {
+		if err := checkSet(subjects); err != nil {
+			return nil, fail("usage.subjects %v", err)
+		}
+		if len(subjects) > 1 && slices.Contains(subjects, taxonomyv1.Subject_NONE) {
+			return nil, fail("usage.subjects: NONE is exclusive and cannot appear beside another subject")
+		}
+		ann.Subjects = slices.Clone(subjects)
 	}
-	if len(subjects) > 1 && slices.Contains(subjects, taxonomyv1.Subject_NONE) {
-		return nil, fail("usage.subjects: NONE is exclusive and cannot appear beside another subject")
-	}
-	ann.Subjects = slices.Clone(subjects)
-	hasUserSource := slices.Contains(cap.GetSources(), taxonomyv1.Source_APPLICATION_USER)
 	if details := usage.GetSourceDetails(); len(details) > 0 {
-		if !hasUserSource {
+		if !slices.Contains(cap.GetSources(), taxonomyv1.Source_APPLICATION_USER) {
 			return nil, fail("usage.source_details is set but capability.sources has no APPLICATION_USER, whose subcategory it is")
 		}
 		if err := checkSet(details); err != nil {
 			return nil, fail("usage.source_details %v", err)
 		}
 		ann.SourceDetails = slices.Clone(details)
-	} else if hasUserSource {
-		return nil, fail("capability.sources has APPLICATION_USER but usage.source_details says nothing about who produced the data")
-	}
-
-	// The owner's key, when a request field holds it: a singular string
-	// field of the request message, which implies has_owner.
-	if name := strings.TrimSpace(op.GetOwnerField()); name != "" {
-		field := method.Input().Fields().ByName(protoreflect.Name(name))
-		switch {
-		case field == nil:
-			return nil, fail("owner_field %q is not a field of %s", name, method.Input().FullName())
-		case field.Kind() != protoreflect.StringKind || field.IsList() || field.IsMap():
-			return nil, fail("owner_field %q is not a singular string field of %s", name, method.Input().FullName())
-		}
-		ann.OwnerField = field
-		ann.HasOwner = true
-	}
-
-	if ann.HasOwner && ann.Streaming {
-		return nil, fail("has_owner or owner_field is set on a streaming method, which has no request message to resolve an owner from at open")
 	}
 	return ann, nil
 }

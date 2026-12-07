@@ -18,8 +18,9 @@
 // options in its own .proto files (the sensive.v1 annotations). The server
 // interceptors here read those options off the method descriptor for each
 // call, identify the internal actor behind the call with the application's
-// principal resolver, build the access-check request and ask the Dynamic
-// Access Checker. A method with no annotation is not gated, as a route
+// principal resolver, build the access-check request from the call as it
+// arrived (its service and method, its authority, its metadata and its
+// request message) and ask the Dynamic Access Checker. A method with no annotation is not gated, as a route
 // without a `secured()` wrapper is not in the other Sensive SDKs.
 //
 // The dividing line is whether an internal actor was identified. No actor:
@@ -42,18 +43,17 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"reflect"
 	"sort"
+	"strings"
 
 	sensiveclient "github.com/sensive/sensive-go/client"
-	accessv1 "github.com/sensive/sensive-go/client/gen/sensive/access/v1"
+	accessv2 "github.com/sensive/sensive-go/client/gen/sensive/access/v2"
 	"google.golang.org/genproto/googleapis/rpc/errdetails"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"
-	"google.golang.org/protobuf/reflect/protoreflect"
 )
 
 // ErrorDomain is the domain of the ErrorInfo detail a denial carries.
@@ -68,15 +68,8 @@ const (
 	// checker unreachable, timed out, or answering with an error or without
 	// a decision.
 	ReasonCheckerUnavailable = "CHECKER_UNAVAILABLE"
-	// ReasonUnevaluableActor is an internal agent identified with neither
-	// an email of its own nor a human it acts for, which email-keyed
-	// policies cannot evaluate.
-	ReasonUnevaluableActor = "ACTOR_NOT_EVALUABLE"
-	// ReasonMisconfigured is a method whose annotation or owner resolver the
-	// runtime could not use: an invalid annotation, a method declaring
-	// `has_owner` with no way registered to resolve it, or a resolver or
-	// lookup that failed. Verify reports the first two at
-	// startup; per call they deny.
+	// ReasonMisconfigured is a method whose annotation the runtime could
+	// not use. Verify reports it at startup; per call it denies.
 	ReasonMisconfigured = "MISCONFIGURED"
 )
 
@@ -87,67 +80,62 @@ type Interceptor struct {
 	checker  sensiveclient.AccessChecker
 	resolver PrincipalResolver
 	log      *slog.Logger
-	owners   map[string]ownerEntry
-	lookup   func(ctx context.Context, key string) (*accessv1.Owner, error)
+	// noMetadata sends none of a call's metadata, and omitted the keys left
+	// out of what is sent; noBody sends no request message.
+	noMetadata bool
+	omitted    map[string]bool
+	noBody     bool
 	// own is the client the interceptor built, which Close closes; nil when
 	// the configuration gave one.
 	own *sensiveclient.Client
 }
 
-type ownerEntry struct {
-	input   protoreflect.FullName
-	resolve func(ctx context.Context, req any) (*accessv1.Owner, error)
-}
-
 // Option configures an Interceptor.
 type Option func(*Interceptor) error
 
-// Owner registers the resolver of the owner of the data a method's calls
-// touch: the customer whose data it is, looked up where it must be. The
-// method is named by its generated full-method constant and the resolver
-// is typed by its request message, which Verify checks against the
-// method's input. A method declaring `has_owner` needs one; a method not
-// declaring it must not have one. The resolver may return nil when a call
-// identifies no owner; an error fails the call closed.
-func Owner[T proto.Message](fullMethod string, resolve func(ctx context.Context, req T) (*accessv1.Owner, error)) Option {
-	var zero T
-	input := zero.ProtoReflect().Descriptor().FullName()
+// WithoutMetadata leaves a call's metadata out of its check: the keys
+// named, or all of it when none is named. By default a check carries
+// every key but those that hold a credential (credentialKeys), so name
+// here any other key that carries a secret in this service, such as an
+// API key header of its own.
+func WithoutMetadata(keys ...string) Option {
 	return func(i *Interceptor) error {
-		if _, dup := i.owners[fullMethod]; dup {
-			return fmt.Errorf("sensive: %s has two owner resolvers", fullMethod)
+		if len(keys) == 0 {
+			i.noMetadata = true
 		}
-		i.owners[fullMethod] = ownerEntry{
-			input: input,
-			resolve: func(ctx context.Context, req any) (*accessv1.Owner, error) {
-				typed, ok := req.(T)
-				if !ok {
-					return nil, fmt.Errorf("request is a %s, resolver wants %s", reflect.TypeOf(req), input)
-				}
-				return resolve(ctx, typed)
-			},
+		for _, key := range keys {
+			i.omitted[strings.ToLower(key)] = true
 		}
 		return nil
 	}
 }
 
-// OwnerLookup registers the one lookup that resolves an owner from its
-// key, for every method that names the field holding it with
-// `owner_field`: the interceptor reads that field from the request and
-// passes its value here. It may return nil when the key names no one, as
-// for a customer that does not exist; an error fails the call closed. An
-// empty key is no owner, and the lookup is not called.
-func OwnerLookup(lookup func(ctx context.Context, key string) (*accessv1.Owner, error)) Option {
+// WithoutBody leaves a call's request message out of its check. By
+// default a unary call's check carries the message as the client sent it,
+// where the checker reads what the call is on; a message over
+// maxBodyBytes is left out whatever this says.
+func WithoutBody() Option {
 	return func(i *Interceptor) error {
-		if i.lookup != nil {
-			return errors.New("sensive: OwnerLookup is registered twice")
-		}
-		i.lookup = lookup
+		i.noBody = true
 		return nil
 	}
 }
 
-// New builds an Interceptor from the configuration and the owner
-// resolvers.
+// credentialKeys are the metadata keys a check never carries, since each
+// holds a credential: the checker refuses a check that carries one.
+var credentialKeys = map[string]bool{
+	"authorization":       true,
+	"proxy-authorization": true,
+	"cookie":              true,
+	ContextTokenKey:       true,
+}
+
+// maxBodyBytes is the largest request message a check carries. A larger
+// one is left out, never cut short, since part of a message cannot be
+// read.
+const maxBodyBytes = 1 << 20
+
+// New builds an Interceptor from the configuration and the options.
 func New(cfg Config, opts ...Option) (*Interceptor, error) {
 	if cfg.PrincipalResolver == nil {
 		return nil, errors.New("sensive: a principal resolver is required; it is what keeps the product's traffic outside Sensive's path")
@@ -158,7 +146,7 @@ func New(cfg Config, opts ...Option) (*Interceptor, error) {
 	if cfg.Logger == nil {
 		cfg.Logger = slog.Default()
 	}
-	i := &Interceptor{checker: cfg.Checker, resolver: cfg.PrincipalResolver, log: cfg.Logger, owners: map[string]ownerEntry{}}
+	i := &Interceptor{checker: cfg.Checker, resolver: cfg.PrincipalResolver, log: cfg.Logger, omitted: map[string]bool{}}
 	for _, opt := range opts {
 		if err := opt(i); err != nil {
 			return nil, err
@@ -188,7 +176,7 @@ func (i *Interceptor) Unary() grpc.UnaryServerInterceptor {
 }
 
 // Stream is the server interceptor for streaming methods. A stream is
-// checked at open, before any message, so it has no owner.
+// checked at open, before any message, so its check carries none.
 func (i *Interceptor) Stream() grpc.StreamServerInterceptor {
 	return func(srv any, ss grpc.ServerStream, info *grpc.StreamServerInfo, handler grpc.StreamHandler) error {
 		if err := i.decide(ss.Context(), info.FullMethod, nil); err != nil {
@@ -210,27 +198,15 @@ func (i *Interceptor) decide(ctx context.Context, fullMethod string, req any) er
 	}
 
 	md, _ := metadata.FromIncomingContext(ctx)
-	actor := i.resolve(ctx, md, fullMethod)
-	if actor == nil {
+	principal := i.resolve(ctx, md, fullMethod)
+	if principal == nil {
 		return nil
 	}
 	if err != nil {
 		return i.failed(fullMethod, ReasonMisconfigured, fmt.Errorf("the method's annotation is invalid: %w", err))
 	}
-	email := actor.PolicyEmail()
-	if email == "" {
-		return i.failed(fullMethod, ReasonUnevaluableActor,
-			fmt.Errorf("the agent %s from %s has no identity policies can evaluate", actor.ID, actor.Issuer))
-	}
 
-	var owner *accessv1.Owner
-	if ann.HasOwner {
-		if owner, err = i.resolveOwner(ctx, ann, req); err != nil {
-			return i.failed(fullMethod, ReasonMisconfigured, fmt.Errorf("owner resolution failed: %w", err))
-		}
-	}
-
-	check := ann.Request(email, owner)
+	check := ann.Request(principal, i.call(fullMethod, md, req))
 	if values := md.Get(ContextTokenKey); len(values) > 0 && values[0] != "" {
 		check.ContextToken = proto.String(values[0])
 	}
@@ -244,10 +220,10 @@ func (i *Interceptor) decide(ctx context.Context, fullMethod string, req any) er
 	case result.Allowed():
 		return nil
 	case result.Source == sensiveclient.SourceChecker:
-		i.log.Info("sensive_denied", "method", fullMethod, "operation", ann.Operation, "principal", email)
+		i.log.Info("sensive_denied", "method", fullMethod, "principal", principal.GetEmail())
 		return denied(ReasonDenied, result.DecisionToken)
 	default:
-		i.log.Error("sensive: access check failed; denying", "method", fullMethod, "operation", ann.Operation,
+		i.log.Error("sensive: access check failed; denying", "method", fullMethod,
 			"source", result.Source, "error", result.Err)
 		return denied(ReasonCheckerUnavailable, "")
 	}
@@ -263,40 +239,40 @@ func (i *Interceptor) failed(fullMethod, reason string, cause error) error {
 	return denied(reason, "")
 }
 
-// resolveOwner finds the owner of a call to a method declaring has_owner:
-// the method's own resolver when one is registered, otherwise the
-// owner_field read from the request and passed to the lookup. Both are the
-// application's code, so a panic in either is an error, never a crash of
-// the server.
-func (i *Interceptor) resolveOwner(ctx context.Context, ann *Annotation, req any) (owner *accessv1.Owner, err error) {
-	defer func() {
-		if r := recover(); r != nil {
-			owner, err = nil, fmt.Errorf("resolving the owner panicked: %v", r)
+// call is the gRPC call a check carries, as it arrived: the service and
+// the method, the authority when the transport gave one, the metadata
+// without its credentials, and a unary call's request message.
+func (i *Interceptor) call(fullMethod string, md metadata.MD, req any) *accessv2.GrpcRequest {
+	call := callOf(fullMethod)
+	if values := md.Get(":authority"); len(values) > 0 && values[0] != "" {
+		call.Authority = proto.String(values[0])
+	}
+	if !i.noMetadata {
+		for key, values := range md {
+			// A pseudo-header is the transport's, not the call's metadata.
+			if strings.HasPrefix(key, ":") || credentialKeys[key] || i.omitted[key] {
+				continue
+			}
+			if call.Metadata == nil {
+				call.Metadata = map[string]string{}
+			}
+			call.Metadata[key] = strings.Join(values, ",")
 		}
-	}()
-	if entry, ok := i.owners[ann.FullMethod]; ok {
-		return entry.resolve(ctx, req)
 	}
-	if ann.OwnerField == nil || i.lookup == nil {
-		return nil, errors.New("declares has_owner, but no owner resolver is registered and no owner_field names a key for OwnerLookup")
+	if msg, ok := req.(proto.Message); ok && !i.noBody {
+		if body, err := proto.Marshal(msg); err == nil && len(body) <= maxBodyBytes {
+			call.Body = body
+		}
 	}
-	msg, ok := req.(proto.Message)
-	if !ok {
-		return nil, fmt.Errorf("request is a %s, not a protobuf message", reflect.TypeOf(req))
-	}
-	key := msg.ProtoReflect().Get(ann.OwnerField).String()
-	if key == "" {
-		return nil, nil
-	}
-	return i.lookup(ctx, key)
+	return call
 }
 
-// resolve runs the principal resolver, treating a panic as no actor.
-func (i *Interceptor) resolve(ctx context.Context, md metadata.MD, fullMethod string) (actor *Actor) {
+// resolve runs the principal resolver, treating a panic as no principal.
+func (i *Interceptor) resolve(ctx context.Context, md metadata.MD, fullMethod string) (principal *accessv2.Principal) {
 	defer func() {
 		if r := recover(); r != nil {
 			i.log.Error("sensive: principal resolver panicked; bypassing. A call that fails classification is never gated: fix the resolver", "method", fullMethod, "panic", r)
-			actor = nil
+			principal = nil
 		}
 	}()
 	return i.resolver(ctx, md, fullMethod)
@@ -307,7 +283,6 @@ func (i *Interceptor) resolve(ctx context.Context, md metadata.MD, fullMethod st
 var reasonMessages = map[string]string{
 	ReasonDenied:             "denied by Sensive access policy",
 	ReasonCheckerUnavailable: "Sensive access check could not complete",
-	ReasonUnevaluableActor:   "Sensive cannot evaluate this actor's identity",
 	ReasonMisconfigured:      "Sensive gating of this method is misconfigured",
 }
 
@@ -342,25 +317,17 @@ func Denial(err error) (reason, decisionToken string, ok bool) {
 	return "", "", false
 }
 
-// Verify checks a server's registered services against the annotations
-// and the owner resolvers, once, after registration and before serving:
-// every annotation is valid; every method declaring `has_owner` resolves
-// its owner one way, from `owner_field` with an OwnerLookup registered or
-// with a resolver whose request type is the method's input; no resolver is
-// registered for a method that declares no owner; and a registered
-// OwnerLookup has a method to serve. It logs one line of
-// coverage naming the methods that are not gated, so a gap is seen rather
-// than discovered. Returns every problem found, joined.
+// Verify checks a server's registered services against the annotations,
+// once, after registration and before serving: every annotation is valid.
+// It logs one line of coverage naming the methods that are not gated, so a
+// gap is seen rather than discovered. Returns every problem found, joined.
 func (i *Interceptor) Verify(srv *grpc.Server) error {
 	var problems []error
 	var ungated, gated []string
-	seen := map[string]bool{}
-	usesLookup := false
 
 	for serviceName, info := range srv.GetServiceInfo() {
 		for _, m := range info.Methods {
 			fullMethod := "/" + serviceName + "/" + m.Name
-			seen[fullMethod] = true
 			ann, err := Lookup(fullMethod)
 			if err != nil {
 				problems = append(problems, err)
@@ -371,30 +338,6 @@ func (i *Interceptor) Verify(srv *grpc.Server) error {
 				continue
 			}
 			gated = append(gated, fullMethod)
-			if ann.OwnerField != nil {
-				usesLookup = true
-			}
-			entry, hasResolver := i.owners[fullMethod]
-			switch {
-			case hasResolver && ann.OwnerField != nil:
-				problems = append(problems, fmt.Errorf("sensive: %s names owner_field and also has an owner resolver; keep one", fullMethod))
-			case ann.OwnerField != nil && i.lookup == nil:
-				problems = append(problems, fmt.Errorf("sensive: %s names owner_field %q but no OwnerLookup is registered", fullMethod, ann.OwnerField.Name()))
-			case ann.HasOwner && ann.OwnerField == nil && !hasResolver:
-				problems = append(problems, fmt.Errorf("sensive: %s declares has_owner but names no owner_field and has no owner resolver", fullMethod))
-			case !ann.HasOwner && hasResolver:
-				problems = append(problems, fmt.Errorf("sensive: %s has an owner resolver but does not declare has_owner", fullMethod))
-			case hasResolver && entry.input != ann.Input:
-				problems = append(problems, fmt.Errorf("sensive: %s: the owner resolver takes %s, the method's request is %s", fullMethod, entry.input, ann.Input))
-			}
-		}
-	}
-	if i.lookup != nil && !usesLookup {
-		problems = append(problems, errors.New("sensive: an OwnerLookup is registered but no method names an owner_field"))
-	}
-	for fullMethod := range i.owners {
-		if !seen[fullMethod] {
-			problems = append(problems, fmt.Errorf("sensive: an owner resolver is registered for %s, which no registered service serves", fullMethod))
 		}
 	}
 

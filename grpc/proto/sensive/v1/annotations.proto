@@ -18,20 +18,11 @@
 // service and the method. A Sensive gRPC runtime reads them from the method
 // descriptor and builds the Dynamic Access Checker request from them.
 //
-// The model is the one every Sensive SDK shares: the application is true of
-// the whole service, the capability and usage descriptors are true of one
-// operation, and the owner is a fact about one request. Nothing is
-// inherited between methods: a method with an `operation` option states
-// everything about its data, and a method without one is not gated, as a
-// route without a `secured()` wrapper is not in the other SDKs.
-//
-// One thing is declared here and supplied in code: the owner of the data a
-// request touches, because finding it usually takes a lookup. A method
-// names the request field that holds the owner's key (`owner_field`), and
-// one lookup the application registers resolves every such method; a
-// method whose request has no single key field declares `has_owner` and
-// registers a resolver of its own. The runtime checks the declarations
-// against what is registered at startup.
+// The application is true of the whole service, and the capability and
+// usage descriptors are true of one operation. Nothing is inherited between
+// methods: a method with an `operation` option states everything about its
+// data, and a method without one is not gated. The check itself names the
+// method by the call, as it arrived.
 //
 // This file holds what the taxonomy does not define: the option
 // declarations and the application. The descriptor records and their
@@ -64,38 +55,22 @@ message Application {
 // What one method does with data: the taxonomy's two descriptor records.
 // Two rules the records' grammar cannot express, which a runtime enforces
 // where the method is declared: `usage.subjects` containing NONE contains
-// nothing else, and `usage.source_details` is present exactly when
+// nothing else, and `usage.source_details` is present only when
 // `capability.sources` contains APPLICATION_USER.
 message Operation {
-  // The operation's name for the audit log and the policies. Defaults to
-  // the fully qualified method name with dots
-  // (`acme.ledger.v1.Transactions.ListTransactions`).
-  string name = 1;
-
   // What the operation does with data, true of the application whoever
   // uses it.
   sensive.taxonomy.v1.CapabilityDescriptors capability = 2;
 
-  // How this organization uses the operation. `subjects` is declared on
-  // every method, as every SDK requires of a route. `environment` is not
+  // How this organization uses the operation: optional, as is each of its
+  // sets, and a check carries only what is declared. `environment` is not
   // set here: it is true of the deployment, and every SDK takes it from
   // the SENSIVE_ENVIRONMENT environment variable.
   sensive.taxonomy.v1.UsageDescriptors usage = 3;
-
-  // Set when the request identifies the owner of the data it touches — the
-  // customer whose data it is — and the application resolves the owner in
-  // code: from `owner_field` when set, otherwise with a resolver registered
-  // for the method. The runtime's startup check reports a method that
-  // declares this with no way to resolve it, and a resolver registered for a
-  // method that does not.
-  bool has_owner = 4;
-
-  // The request field that holds the owner's key, a singular string field
-  // of the method's request message (`customer_id`). The runtime reads it
-  // and passes it to the owner lookup the application registers once for
-  // the whole service, so most methods need no resolver of their own.
-  // Setting it implies `has_owner`.
-  string owner_field = 5;
+  reserved 1;
+  reserved 4;
+  reserved 5;
+  reserved "name", "has_owner", "owner_field";
 }
 
 // Extension numbers 58731–58733 come from the range protobuf sets aside

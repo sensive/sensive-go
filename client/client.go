@@ -16,9 +16,9 @@
 //
 // The client calls the checker over gRPC. Its messages and stubs are
 // generated from the checker's protos into gen/: the request a caller builds
-// is the API's own AccessCheckRequest (gen/sensive/access/v1), in the data
-// taxonomy's vocabulary (gen/sensive/taxonomy/v1), so it is the one every
-// Sensive SDK sends.
+// is the API's own CheckAccessRequest (gen/sensive/access/v2): who is acting
+// and the request they sent as it arrived, with what the service declares
+// about it in the data taxonomy's vocabulary (gen/sensive/taxonomy/v1).
 //
 // The client keeps the contract every Sensive SDK keeps with the environment
 // it runs in (README.md, "Configuration"): its settings come from the
@@ -39,7 +39,7 @@ import (
 	"sync"
 	"sync/atomic"
 
-	accessv1 "github.com/sensive/sensive-go/client/gen/sensive/access/v1"
+	accessv2 "github.com/sensive/sensive-go/client/gen/sensive/access/v2"
 	taxonomyv1 "github.com/sensive/sensive-go/client/gen/sensive/taxonomy/v1"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
@@ -54,7 +54,7 @@ import (
 // method of Client it needs, as an interface so a test can stand in for
 // the client.
 type AccessChecker interface {
-	CheckAccess(ctx context.Context, req *accessv1.AccessCheckRequest) Result
+	CheckAccess(ctx context.Context, req *accessv2.CheckAccessRequest) Result
 	Failed(cause error) Result
 }
 
@@ -77,7 +77,7 @@ const (
 // Result is what a check returns: ALLOW or DENY, and nothing else.
 type Result struct {
 	// Decision is ALLOW or DENY.
-	Decision accessv1.AccessDecision_Value
+	Decision accessv2.AccessDecision_Value
 	// DecisionToken is the checker's signed decision token, present only
 	// on the checker's own decision. A client shows it to the user so they
 	// can justify a denial and retry.
@@ -90,11 +90,11 @@ type Result struct {
 
 // Allowed reports whether the result is ALLOW.
 func (r Result) Allowed() bool {
-	return r.Decision == accessv1.AccessDecision_ALLOW
+	return r.Decision == accessv2.AccessDecision_ALLOW
 }
 
 // notEnforced is the result of every check in LOG_ONLY and DISABLED mode.
-var notEnforced = Result{Decision: accessv1.AccessDecision_ALLOW, Source: SourceMode}
+var notEnforced = Result{Decision: accessv2.AccessDecision_ALLOW, Source: SourceMode}
 
 // ErrNoDecision is the failure behind a result whose checker answered
 // without a decision or a verdict: the checker, or something in front of
@@ -112,7 +112,7 @@ const logOnlyInFlight = 256
 type Client struct {
 	settings      settings
 	conn          *grpc.ClientConn // nil in DISABLED mode
-	authorization accessv1.AuthorizationServiceClient
+	authorization accessv2.AccessServiceClient
 	// tokens is where each check's token comes from; nil when checks carry
 	// no credential.
 	tokens *tokenProvider
@@ -194,7 +194,7 @@ func newClient(s settings, opts ...grpc.DialOption) (*Client, error) {
 		return nil, fmt.Errorf("sensive client: %w", err)
 	}
 	client.conn = conn
-	client.authorization = accessv1.NewAuthorizationServiceClient(conn)
+	client.authorization = accessv2.NewAccessServiceClient(conn)
 	if client.tokens != nil {
 		client.tokens.start()
 	}
@@ -237,12 +237,12 @@ func (c *Client) Close() error {
 //     such as one whose token cannot be got, is logged, once until one
 //     succeeds, so a rollout shows what ENFORCED would deny.
 //   - DISABLED: ALLOW, at once. Nothing is sent.
-func (c *Client) CheckAccess(ctx context.Context, req *accessv1.AccessCheckRequest) Result {
+func (c *Client) CheckAccess(ctx context.Context, req *accessv2.CheckAccessRequest) Result {
 	switch c.settings.mode {
 	case ModeDisabled:
 		return notEnforced
 	case ModeLogOnly:
-		c.sendInBackground(c.stamped(req, accessv1.Mode_LOG_ONLY))
+		c.sendInBackground(c.stamped(req, accessv2.Mode_LOG_ONLY))
 		return notEnforced
 	}
 	ctx, cancel := context.WithTimeout(ctx, c.settings.timeout)
@@ -255,7 +255,7 @@ func (c *Client) CheckAccess(ctx context.Context, req *accessv1.AccessCheckReque
 		}
 		return deny(source, err)
 	}
-	resp, err := c.authorization.CheckAccess(ctx, c.stamped(req, accessv1.Mode_ENFORCED), call...)
+	resp, err := c.authorization.CheckAccess(ctx, c.stamped(req, accessv2.Mode_ENFORCED), call...)
 	return decided(resp, err)
 }
 
@@ -300,12 +300,15 @@ func (b bearerCredentials) RequireTransportSecurity() bool { return b.secure }
 
 // stamped is the request as it is sent: a copy, carrying the environment's
 // environment and the mode.
-func (c *Client) stamped(req *accessv1.AccessCheckRequest, mode accessv1.Mode_Value) *accessv1.AccessCheckRequest {
-	out := proto.Clone(req).(*accessv1.AccessCheckRequest)
-	if out.Usage == nil {
-		out.Usage = &taxonomyv1.UsageDescriptors{}
+func (c *Client) stamped(req *accessv2.CheckAccessRequest, mode accessv2.Mode_Value) *accessv2.CheckAccessRequest {
+	out := proto.Clone(req).(*accessv2.CheckAccessRequest)
+	if out.Annotations == nil {
+		out.Annotations = &accessv2.Annotations{}
 	}
-	out.Usage.Environment = c.settings.environment.Enum()
+	if out.Annotations.Usage == nil {
+		out.Annotations.Usage = &taxonomyv1.UsageDescriptors{}
+	}
+	out.Annotations.Usage.Environment = c.settings.environment.Enum()
 	out.Mode = mode.Enum()
 	return out
 }
@@ -314,7 +317,7 @@ func (c *Client) stamped(req *accessv1.AccessCheckRequest, mode accessv1.Mode_Va
 // any of it: the name lookup, the connection and the call all happen on
 // the goroutine. A check with no room in flight, or asked for once Close
 // has begun, is not sent.
-func (c *Client) sendInBackground(req *accessv1.AccessCheckRequest) {
+func (c *Client) sendInBackground(req *accessv2.CheckAccessRequest) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.closed {
@@ -348,12 +351,12 @@ func (c *Client) sendInBackground(req *accessv1.AccessCheckRequest) {
 
 // deny is DENY from source, for the failure behind it.
 func deny(source Source, err error) Result {
-	return Result{Decision: accessv1.AccessDecision_DENY, Source: source, Err: err}
+	return Result{Decision: accessv2.AccessDecision_DENY, Source: source, Err: err}
 }
 
 // decided is the result of an ENFORCED check: the checker's decision, or
 // DENY for anything else.
-func decided(resp *accessv1.AccessCheckResponse, err error) Result {
+func decided(resp *accessv2.CheckAccessResponse, err error) Result {
 	switch {
 	case status.Code(err) == codes.DeadlineExceeded:
 		return deny(SourceTimeout, fmt.Errorf("sensive client: check access: %w", err))
@@ -361,7 +364,7 @@ func decided(resp *accessv1.AccessCheckResponse, err error) Result {
 		return deny(SourceFailure, fmt.Errorf("sensive client: check access: %w", err))
 	}
 	switch resp.GetResult() {
-	case accessv1.AccessDecision_ALLOW, accessv1.AccessDecision_DENY:
+	case accessv2.AccessDecision_ALLOW, accessv2.AccessDecision_DENY:
 		return Result{Decision: resp.GetResult(), DecisionToken: resp.GetDecisionToken(), Source: SourceChecker}
 	default:
 		return deny(SourceFailure, fmt.Errorf("%w: the result is %s", ErrNoDecision, resp.GetResult()))
@@ -369,7 +372,7 @@ func decided(resp *accessv1.AccessCheckResponse, err error) Result {
 }
 
 // Failed is the result of a check the caller could not build, such as one
-// whose owner lookup failed: DENY in ENFORCED mode, and ALLOW in LOG_ONLY
+// for a method whose annotation is invalid: DENY in ENFORCED mode, and ALLOW in LOG_ONLY
 // and DISABLED, as for every check. Nothing is sent. The cause is the
 // result's Err in ENFORCED mode.
 func (c *Client) Failed(cause error) Result {
@@ -377,16 +380,4 @@ func (c *Client) Failed(cause error) Result {
 		return notEnforced
 	}
 	return deny(SourceFailure, cause)
-}
-
-// OwnerID is the owner of the data a request touches, by the backend's own
-// identifier: the preferred form.
-func OwnerID(id string) *accessv1.Owner {
-	return &accessv1.Owner{Id: proto.String(id)}
-}
-
-// OwnerEmail is the owner of the data a request touches, by email: the
-// form for a backend with no identifier of its own.
-func OwnerEmail(email string) *accessv1.Owner {
-	return &accessv1.Owner{Email: proto.String(email)}
 }

@@ -558,49 +558,35 @@ const file_conformance_v1_ledger_proto_rawDesc = "" +
 	"\x0eHealthResponse\x12\x0e\n" +
 	"\x02ok\x18\x01 \x01(\bR\x02ok\"\r\n" +
 	"\vPingRequest\"\x0e\n" +
-	"\fPingResponse2\xcc\x04\n" +
-	"\x06Ledger\x12\x80\x01\n" +
-	"\x10ListTransactions\x12'.conformance.v1.ListTransactionsRequest\x1a(.conformance.v1.ListTransactionsResponse\"\x19\xea\xd6\x1c\x15\x12\t\n" +
-	"\x01\x02\x12\x01\x01\x1a\x01\x05\x1a\x06\x12\x01\x05\x1a\x01\x05 \x01\x12\x81\x01\n" +
+	"\fPingResponse2\xfe\x04\n" +
+	"\x06Ledger\x12~\n" +
+	"\x10ListTransactions\x12'.conformance.v1.ListTransactionsRequest\x1a(.conformance.v1.ListTransactionsResponse\"\x17\xea\xd6\x1c\x13\x12\t\n" +
+	"\x01\x02\x12\x01\x01\x1a\x01\x05\x1a\x06\x12\x01\x05\x1a\x01\x05\x12l\n" +
 	"\n" +
-	"GetBalance\x12!.conformance.v1.GetBalanceRequest\x1a\".conformance.v1.GetBalanceResponse\",\xea\xd6\x1c(\n" +
-	"\x13ledger.balance.read\x12\v\n" +
-	"\x02\x01\x03\x12\x02\x01\x04\x1a\x01\x02\x1a\x04\x12\x02\x05\x01\x12~\n" +
-	"\fGetStatement\x12#.conformance.v1.GetStatementRequest\x1a$.conformance.v1.GetStatementResponse\"#\xea\xd6\x1c\x1f\x12\t\n" +
-	"\x01\x02\x12\x01\x01\x1a\x01\x02\x1a\x06\x12\x01\x05\x1a\x01\x05*\n" +
-	"account_id\x12Y\n" +
+	"GetBalance\x12!.conformance.v1.GetBalanceRequest\x1a\".conformance.v1.GetBalanceResponse\"\x17\xea\xd6\x1c\x13\x12\v\n" +
+	"\x02\x01\x03\x12\x02\x01\x04\x1a\x01\x02\x1a\x04\x12\x02\x05\x01\x12r\n" +
+	"\fGetStatement\x12#.conformance.v1.GetStatementRequest\x1a$.conformance.v1.GetStatementResponse\"\x17\xea\xd6\x1c\x13\x12\t\n" +
+	"\x01\x02\x12\x01\x01\x1a\x01\x02\x1a\x06\x12\x01\x05\x1a\x01\x05\x12Y\n" +
 	"\x04Tail\x12\x1b.conformance.v1.TailRequest\x1a\x1c.conformance.v1.TailResponse\"\x14\xea\xd6\x1c\x10\x12\t\n" +
-	"\x01\x01\x12\x01\x05\x1a\x01\x05\x1a\x03\x12\x01\x030\x01\x12G\n" +
+	"\x01\x01\x12\x01\x05\x1a\x01\x05\x1a\x03\x12\x01\x030\x01\x12U\n" +
+	"\aGetMemo\x12\x1b.conformance.v1.PingRequest\x1a\x1c.conformance.v1.PingResponse\"\x0f\xea\xd6\x1c\v\x12\t\n" +
+	"\x01\x02\x12\x01\x01\x1a\x01\x02\x12G\n" +
 	"\x06Health\x12\x1d.conformance.v1.HealthRequest\x1a\x1e.conformance.v1.HealthResponse\x1a\x17\xda\xd6\x1c\x13\n" +
 	"\x06ledger\x12\tfinancial2d\n" +
 	"\tDefaulted\x12W\n" +
 	"\x04Ping\x12\x1b.conformance.v1.PingRequest\x1a\x1c.conformance.v1.PingResponse\"\x14\xea\xd6\x1c\x10\x12\t\n" +
-	"\x01\x03\x12\x01\x04\x1a\x01\x02\x1a\x03\x12\x01\a2\x8e\t\n" +
+	"\x01\x03\x12\x01\x04\x1a\x01\x02\x1a\x03\x12\x01\a2\x98\x04\n" +
 	"\tMalformed\x12b\n" +
 	"\x0eNoneBesideUser\x12\x1b.conformance.v1.PingRequest\x1a\x1c.conformance.v1.PingResponse\"\x15\xea\xd6\x1c\x11\x12\t\n" +
 	"\x01\x03\x12\x01\x04\x1a\x01\x02\x1a\x04\x12\x02\a\x05\x12n\n" +
 	"\x18DetailsWithoutUserSource\x12\x1b.conformance.v1.PingRequest\x1a\x1c.conformance.v1.PingResponse\"\x17\xea\xd6\x1c\x13\x12\t\n" +
-	"\x01\x01\x12\x01\x04\x1a\x01\x02\x1a\x06\x12\x01\x05\x1a\x01\x05\x12k\n" +
-	"\x18UserSourceWithoutDetails\x12\x1b.conformance.v1.PingRequest\x1a\x1c.conformance.v1.PingResponse\"\x14\xea\xd6\x1c\x10\x12\t\n" +
-	"\x01\x02\x12\x01\x01\x1a\x01\x02\x1a\x03\x12\x01\x05\x12Y\n" +
-	"\x0fEmptyCapability\x12\x1b.conformance.v1.PingRequest\x1a\x1c.conformance.v1.PingResponse\"\v\xea\xd6\x1c\a\x12\x00\x1a\x03\x12\x01\x05\x12Z\n" +
-	"\n" +
-	"NoSubjects\x12\x1b.conformance.v1.PingRequest\x1a\x1c.conformance.v1.PingResponse\"\x11\xea\xd6\x1c\r\x12\t\n" +
-	"\x01\x01\x12\x01\x05\x1a\x01\x02\x1a\x00\x12a\n" +
+	"\x01\x01\x12\x01\x04\x1a\x01\x02\x1a\x06\x12\x01\x05\x1a\x01\x05\x12Y\n" +
+	"\x0fEmptyCapability\x12\x1b.conformance.v1.PingRequest\x1a\x1c.conformance.v1.PingResponse\"\v\xea\xd6\x1c\a\x12\x00\x1a\x03\x12\x01\x05\x12a\n" +
 	"\rRepeatedValue\x12\x1b.conformance.v1.PingRequest\x1a\x1c.conformance.v1.PingResponse\"\x15\xea\xd6\x1c\x11\x12\n" +
 	"\n" +
-	"\x02\x03\x03\x12\x01\x04\x1a\x01\x02\x1a\x03\x12\x01\a\x12U\n" +
-	"\aNoUsage\x12\x1b.conformance.v1.PingRequest\x1a\x1c.conformance.v1.PingResponse\"\x0f\xea\xd6\x1c\v\x12\t\n" +
-	"\x01\x03\x12\x01\x04\x1a\x01\x02\x12h\n" +
+	"\x02\x03\x03\x12\x01\x04\x1a\x01\x02\x1a\x03\x12\x01\a\x12h\n" +
 	"\x13EnvironmentOnMethod\x12\x1b.conformance.v1.PingRequest\x1a\x1c.conformance.v1.PingResponse\"\x16\xea\xd6\x1c\x12\x12\t\n" +
-	"\x01\x03\x12\x01\x04\x1a\x01\x02\x1a\x05\b\x02\x12\x01\a\x12d\n" +
-	"\rOwnerOnStream\x12\x1b.conformance.v1.PingRequest\x1a\x1c.conformance.v1.PingResponse\"\x16\xea\xd6\x1c\x12\x12\t\n" +
-	"\x01\x03\x12\x01\x04\x1a\x01\x05\x1a\x03\x12\x01\a \x010\x01\x12p\n" +
-	"\x11OwnerFieldMissing\x12\x1b.conformance.v1.PingRequest\x1a\x1c.conformance.v1.PingResponse\" \xea\xd6\x1c\x1c\x12\t\n" +
-	"\x01\x03\x12\x01\x04\x1a\x01\x02\x1a\x03\x12\x01\a*\n" +
-	"account_id\x12|\n" +
-	"\x13OwnerFieldNotString\x12#.conformance.v1.GetStatementRequest\x1a$.conformance.v1.GetStatementResponse\"\x1a\xea\xd6\x1c\x16\x12\t\n" +
-	"\x01\x03\x12\x01\x04\x1a\x01\x02\x1a\x03\x12\x01\a*\x04year\x1a\x0f\xda\xd6\x1c\v\n" +
+	"\x01\x03\x12\x01\x04\x1a\x01\x02\x1a\x05\b\x02\x12\x01\a\x1a\x0f\xda\xd6\x1c\v\n" +
 	"\tmalformedB\x83\x02\xe2\xd6\x1c-\n" +
 	"\x0eledger-default\x12\tfinancial\x12\x10internal-tooling\n" +
 	"\x12com.conformance.v1B\vLedgerProtoP\x01ZVgithub.com/sensive/sensive-go/grpc/internal/conformancepb/conformance/v1;conformancev1\xa2\x02\x03CXX\xaa\x02\x0eConformance.V1\xca\x02\x0eConformance\\V1\xe2\x02\x1aConformance\\V1\\GPBMetadata\xea\x02\x0fConformance::V1b\x06proto3"
@@ -637,38 +623,28 @@ var file_conformance_v1_ledger_proto_depIdxs = []int32{
 	2,  // 1: conformance.v1.Ledger.GetBalance:input_type -> conformance.v1.GetBalanceRequest
 	4,  // 2: conformance.v1.Ledger.GetStatement:input_type -> conformance.v1.GetStatementRequest
 	6,  // 3: conformance.v1.Ledger.Tail:input_type -> conformance.v1.TailRequest
-	8,  // 4: conformance.v1.Ledger.Health:input_type -> conformance.v1.HealthRequest
-	10, // 5: conformance.v1.Defaulted.Ping:input_type -> conformance.v1.PingRequest
-	10, // 6: conformance.v1.Malformed.NoneBesideUser:input_type -> conformance.v1.PingRequest
-	10, // 7: conformance.v1.Malformed.DetailsWithoutUserSource:input_type -> conformance.v1.PingRequest
-	10, // 8: conformance.v1.Malformed.UserSourceWithoutDetails:input_type -> conformance.v1.PingRequest
+	10, // 4: conformance.v1.Ledger.GetMemo:input_type -> conformance.v1.PingRequest
+	8,  // 5: conformance.v1.Ledger.Health:input_type -> conformance.v1.HealthRequest
+	10, // 6: conformance.v1.Defaulted.Ping:input_type -> conformance.v1.PingRequest
+	10, // 7: conformance.v1.Malformed.NoneBesideUser:input_type -> conformance.v1.PingRequest
+	10, // 8: conformance.v1.Malformed.DetailsWithoutUserSource:input_type -> conformance.v1.PingRequest
 	10, // 9: conformance.v1.Malformed.EmptyCapability:input_type -> conformance.v1.PingRequest
-	10, // 10: conformance.v1.Malformed.NoSubjects:input_type -> conformance.v1.PingRequest
-	10, // 11: conformance.v1.Malformed.RepeatedValue:input_type -> conformance.v1.PingRequest
-	10, // 12: conformance.v1.Malformed.NoUsage:input_type -> conformance.v1.PingRequest
-	10, // 13: conformance.v1.Malformed.EnvironmentOnMethod:input_type -> conformance.v1.PingRequest
-	10, // 14: conformance.v1.Malformed.OwnerOnStream:input_type -> conformance.v1.PingRequest
-	10, // 15: conformance.v1.Malformed.OwnerFieldMissing:input_type -> conformance.v1.PingRequest
-	4,  // 16: conformance.v1.Malformed.OwnerFieldNotString:input_type -> conformance.v1.GetStatementRequest
-	1,  // 17: conformance.v1.Ledger.ListTransactions:output_type -> conformance.v1.ListTransactionsResponse
-	3,  // 18: conformance.v1.Ledger.GetBalance:output_type -> conformance.v1.GetBalanceResponse
-	5,  // 19: conformance.v1.Ledger.GetStatement:output_type -> conformance.v1.GetStatementResponse
-	7,  // 20: conformance.v1.Ledger.Tail:output_type -> conformance.v1.TailResponse
-	9,  // 21: conformance.v1.Ledger.Health:output_type -> conformance.v1.HealthResponse
-	11, // 22: conformance.v1.Defaulted.Ping:output_type -> conformance.v1.PingResponse
-	11, // 23: conformance.v1.Malformed.NoneBesideUser:output_type -> conformance.v1.PingResponse
-	11, // 24: conformance.v1.Malformed.DetailsWithoutUserSource:output_type -> conformance.v1.PingResponse
-	11, // 25: conformance.v1.Malformed.UserSourceWithoutDetails:output_type -> conformance.v1.PingResponse
-	11, // 26: conformance.v1.Malformed.EmptyCapability:output_type -> conformance.v1.PingResponse
-	11, // 27: conformance.v1.Malformed.NoSubjects:output_type -> conformance.v1.PingResponse
-	11, // 28: conformance.v1.Malformed.RepeatedValue:output_type -> conformance.v1.PingResponse
-	11, // 29: conformance.v1.Malformed.NoUsage:output_type -> conformance.v1.PingResponse
-	11, // 30: conformance.v1.Malformed.EnvironmentOnMethod:output_type -> conformance.v1.PingResponse
-	11, // 31: conformance.v1.Malformed.OwnerOnStream:output_type -> conformance.v1.PingResponse
-	11, // 32: conformance.v1.Malformed.OwnerFieldMissing:output_type -> conformance.v1.PingResponse
-	5,  // 33: conformance.v1.Malformed.OwnerFieldNotString:output_type -> conformance.v1.GetStatementResponse
-	17, // [17:34] is the sub-list for method output_type
-	0,  // [0:17] is the sub-list for method input_type
+	10, // 10: conformance.v1.Malformed.RepeatedValue:input_type -> conformance.v1.PingRequest
+	10, // 11: conformance.v1.Malformed.EnvironmentOnMethod:input_type -> conformance.v1.PingRequest
+	1,  // 12: conformance.v1.Ledger.ListTransactions:output_type -> conformance.v1.ListTransactionsResponse
+	3,  // 13: conformance.v1.Ledger.GetBalance:output_type -> conformance.v1.GetBalanceResponse
+	5,  // 14: conformance.v1.Ledger.GetStatement:output_type -> conformance.v1.GetStatementResponse
+	7,  // 15: conformance.v1.Ledger.Tail:output_type -> conformance.v1.TailResponse
+	11, // 16: conformance.v1.Ledger.GetMemo:output_type -> conformance.v1.PingResponse
+	9,  // 17: conformance.v1.Ledger.Health:output_type -> conformance.v1.HealthResponse
+	11, // 18: conformance.v1.Defaulted.Ping:output_type -> conformance.v1.PingResponse
+	11, // 19: conformance.v1.Malformed.NoneBesideUser:output_type -> conformance.v1.PingResponse
+	11, // 20: conformance.v1.Malformed.DetailsWithoutUserSource:output_type -> conformance.v1.PingResponse
+	11, // 21: conformance.v1.Malformed.EmptyCapability:output_type -> conformance.v1.PingResponse
+	11, // 22: conformance.v1.Malformed.RepeatedValue:output_type -> conformance.v1.PingResponse
+	11, // 23: conformance.v1.Malformed.EnvironmentOnMethod:output_type -> conformance.v1.PingResponse
+	12, // [12:24] is the sub-list for method output_type
+	0,  // [0:12] is the sub-list for method input_type
 	0,  // [0:0] is the sub-list for extension type_name
 	0,  // [0:0] is the sub-list for extension extendee
 	0,  // [0:0] is the sub-list for field type_name

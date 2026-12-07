@@ -18,20 +18,11 @@
 // service and the method. A Sensive gRPC runtime reads them from the method
 // descriptor and builds the Dynamic Access Checker request from them.
 //
-// The model is the one every Sensive SDK shares: the application is true of
-// the whole service, the capability and usage descriptors are true of one
-// operation, and the owner is a fact about one request. Nothing is
-// inherited between methods: a method with an `operation` option states
-// everything about its data, and a method without one is not gated, as a
-// route without a `secured()` wrapper is not in the other SDKs.
-//
-// One thing is declared here and supplied in code: the owner of the data a
-// request touches, because finding it usually takes a lookup. A method
-// names the request field that holds the owner's key (`owner_field`), and
-// one lookup the application registers resolves every such method; a
-// method whose request has no single key field declares `has_owner` and
-// registers a resolver of its own. The runtime checks the declarations
-// against what is registered at startup.
+// The application is true of the whole service, and the capability and
+// usage descriptors are true of one operation. Nothing is inherited between
+// methods: a method with an `operation` option states everything about its
+// data, and a method without one is not gated. The check itself names the
+// method by the call, as it arrived.
 //
 // This file holds what the taxonomy does not define: the option
 // declarations and the application. The descriptor records and their
@@ -123,35 +114,18 @@ func (x *Application) GetCategories() []string {
 // What one method does with data: the taxonomy's two descriptor records.
 // Two rules the records' grammar cannot express, which a runtime enforces
 // where the method is declared: `usage.subjects` containing NONE contains
-// nothing else, and `usage.source_details` is present exactly when
+// nothing else, and `usage.source_details` is present only when
 // `capability.sources` contains APPLICATION_USER.
 type Operation struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The operation's name for the audit log and the policies. Defaults to
-	// the fully qualified method name with dots
-	// (`acme.ledger.v1.Transactions.ListTransactions`).
-	Name string `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
 	// What the operation does with data, true of the application whoever
 	// uses it.
 	Capability *v1.CapabilityDescriptors `protobuf:"bytes,2,opt,name=capability,proto3" json:"capability,omitempty"`
-	// How this organization uses the operation. `subjects` is declared on
-	// every method, as every SDK requires of a route. `environment` is not
+	// How this organization uses the operation: optional, as is each of its
+	// sets, and a check carries only what is declared. `environment` is not
 	// set here: it is true of the deployment, and every SDK takes it from
 	// the SENSIVE_ENVIRONMENT environment variable.
-	Usage *v1.UsageDescriptors `protobuf:"bytes,3,opt,name=usage,proto3" json:"usage,omitempty"`
-	// Set when the request identifies the owner of the data it touches — the
-	// customer whose data it is — and the application resolves the owner in
-	// code: from `owner_field` when set, otherwise with a resolver registered
-	// for the method. The runtime's startup check reports a method that
-	// declares this with no way to resolve it, and a resolver registered for a
-	// method that does not.
-	HasOwner bool `protobuf:"varint,4,opt,name=has_owner,json=hasOwner,proto3" json:"has_owner,omitempty"`
-	// The request field that holds the owner's key, a singular string field
-	// of the method's request message (`customer_id`). The runtime reads it
-	// and passes it to the owner lookup the application registers once for
-	// the whole service, so most methods need no resolver of their own.
-	// Setting it implies `has_owner`.
-	OwnerField    string `protobuf:"bytes,5,opt,name=owner_field,json=ownerField,proto3" json:"owner_field,omitempty"`
+	Usage         *v1.UsageDescriptors `protobuf:"bytes,3,opt,name=usage,proto3" json:"usage,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -186,13 +160,6 @@ func (*Operation) Descriptor() ([]byte, []int) {
 	return file_sensive_v1_annotations_proto_rawDescGZIP(), []int{1}
 }
 
-func (x *Operation) GetName() string {
-	if x != nil {
-		return x.Name
-	}
-	return ""
-}
-
 func (x *Operation) GetCapability() *v1.CapabilityDescriptors {
 	if x != nil {
 		return x.Capability
@@ -205,20 +172,6 @@ func (x *Operation) GetUsage() *v1.UsageDescriptors {
 		return x.Usage
 	}
 	return nil
-}
-
-func (x *Operation) GetHasOwner() bool {
-	if x != nil {
-		return x.HasOwner
-	}
-	return false
-}
-
-func (x *Operation) GetOwnerField() string {
-	if x != nil {
-		return x.OwnerField
-	}
-	return ""
 }
 
 var file_sensive_v1_annotations_proto_extTypes = []protoimpl.ExtensionInfo{
@@ -284,16 +237,12 @@ const file_sensive_v1_annotations_proto_rawDesc = "" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x1e\n" +
 	"\n" +
 	"categories\x18\x02 \x03(\tR\n" +
-	"categories\"\xe6\x01\n" +
-	"\tOperation\x12\x12\n" +
-	"\x04name\x18\x01 \x01(\tR\x04name\x12J\n" +
+	"categories\"\xc4\x01\n" +
+	"\tOperation\x12J\n" +
 	"\n" +
 	"capability\x18\x02 \x01(\v2*.sensive.taxonomy.v1.CapabilityDescriptorsR\n" +
 	"capability\x12;\n" +
-	"\x05usage\x18\x03 \x01(\v2%.sensive.taxonomy.v1.UsageDescriptorsR\x05usage\x12\x1b\n" +
-	"\thas_owner\x18\x04 \x01(\bR\bhasOwner\x12\x1f\n" +
-	"\vowner_field\x18\x05 \x01(\tR\n" +
-	"ownerField:\\\n" +
+	"\x05usage\x18\x03 \x01(\v2%.sensive.taxonomy.v1.UsageDescriptorsR\x05usageJ\x04\b\x01\x10\x02J\x04\b\x04\x10\x05J\x04\b\x05\x10\x06R\x04nameR\thas_ownerR\vowner_field:\\\n" +
 	"\vapplication\x12\x1f.google.protobuf.ServiceOptions\x18\xeb\xca\x03 \x01(\v2\x17.sensive.v1.ApplicationR\vapplication:h\n" +
 	"\x13default_application\x12\x1c.google.protobuf.FileOptions\x18\xec\xca\x03 \x01(\v2\x17.sensive.v1.ApplicationR\x12defaultApplication:U\n" +
 	"\toperation\x12\x1e.google.protobuf.MethodOptions\x18\xed\xca\x03 \x01(\v2\x15.sensive.v1.OperationR\toperationB=Z;github.com/sensive/sensive-go/grpc/gen/sensive/v1;sensivev1b\x06proto3"

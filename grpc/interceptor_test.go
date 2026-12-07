@@ -19,12 +19,13 @@ import (
 	"errors"
 	"log/slog"
 	"net"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
 
 	sensiveclient "github.com/sensive/sensive-go/client"
-	accessv1 "github.com/sensive/sensive-go/client/gen/sensive/access/v1"
+	accessv2 "github.com/sensive/sensive-go/client/gen/sensive/access/v2"
 	conformancev1 "github.com/sensive/sensive-go/grpc/internal/conformancepb/conformance/v1"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
@@ -32,6 +33,7 @@ import (
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
 	"google.golang.org/grpc/test/bufconn"
+	"google.golang.org/protobuf/proto"
 )
 
 // fakeChecker stands in for the client: it records the requests it is
@@ -41,17 +43,17 @@ import (
 // result is ALLOW.
 type fakeChecker struct {
 	mu          sync.Mutex
-	requests    []*accessv1.AccessCheckRequest
+	requests    []*accessv2.CheckAccessRequest
 	tokens      []string
 	failures    []error
-	result      accessv1.AccessDecision_Value
+	result      accessv2.AccessDecision_Value
 	err         error
 	notEnforced bool
 }
 
-var notEnforced = sensiveclient.Result{Decision: accessv1.AccessDecision_ALLOW, Source: sensiveclient.SourceMode}
+var notEnforced = sensiveclient.Result{Decision: accessv2.AccessDecision_ALLOW, Source: sensiveclient.SourceMode}
 
-func (f *fakeChecker) CheckAccess(_ context.Context, req *accessv1.AccessCheckRequest) sensiveclient.Result {
+func (f *fakeChecker) CheckAccess(_ context.Context, req *accessv2.CheckAccessRequest) sensiveclient.Result {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.requests = append(f.requests, req)
@@ -60,7 +62,7 @@ func (f *fakeChecker) CheckAccess(_ context.Context, req *accessv1.AccessCheckRe
 	case f.notEnforced:
 		return notEnforced
 	case f.err != nil:
-		return sensiveclient.Result{Decision: accessv1.AccessDecision_DENY, Source: sensiveclient.SourceFailure, Err: f.err}
+		return sensiveclient.Result{Decision: accessv2.AccessDecision_DENY, Source: sensiveclient.SourceFailure, Err: f.err}
 	}
 	return sensiveclient.Result{Decision: f.result, DecisionToken: "decision-" + f.result.String(), Source: sensiveclient.SourceChecker}
 }
@@ -72,7 +74,7 @@ func (f *fakeChecker) Failed(cause error) sensiveclient.Result {
 	if f.notEnforced {
 		return notEnforced
 	}
-	return sensiveclient.Result{Decision: accessv1.AccessDecision_DENY, Source: sensiveclient.SourceFailure, Err: cause}
+	return sensiveclient.Result{Decision: accessv2.AccessDecision_DENY, Source: sensiveclient.SourceFailure, Err: cause}
 }
 
 func (f *fakeChecker) calls() int {
@@ -121,9 +123,9 @@ func (l *ledger) Tail(_ *conformancev1.TailRequest, stream grpc.ServerStreamingS
 
 // workforce is a principal resolver that recognizes the `x-workforce-user`
 // metadata stamped by a trusted hop and nothing else.
-func workforce(_ context.Context, md metadata.MD, _ string) *Actor {
+func workforce(_ context.Context, md metadata.MD, _ string) *accessv2.Principal {
 	if v := md.Get("x-workforce-user"); len(v) > 0 {
-		return Human(v[0])
+		return &accessv2.Principal{Email: proto.String(v[0])}
 	}
 	return nil
 }
@@ -137,23 +139,6 @@ type harness struct {
 	listener *bufconn.Listener
 }
 
-// ownerFromAccount is the fixture's owner resolver: the account id is the
-// customer id, as a lookup would find.
-func ownerFromAccount(_ context.Context, req *conformancev1.ListTransactionsRequest) (*accessv1.Owner, error) {
-	return sensiveclient.OwnerID("cust-of-" + req.GetAccountId()), nil
-}
-
-// lookupByAccount is the fixture's owner lookup, for the methods that name
-// their owner field: the same mapping as ownerFromAccount.
-func lookupByAccount(_ context.Context, key string) (*accessv1.Owner, error) {
-	return sensiveclient.OwnerID("cust-of-" + key), nil
-}
-
-// fixtureOwners resolves every fixture method that declares an owner.
-func fixtureOwners() []Option {
-	return []Option{Owner(conformancev1.Ledger_ListTransactions_FullMethodName, ownerFromAccount), OwnerLookup(lookupByAccount)}
-}
-
 func newHarness(t *testing.T, cfg Config, opts ...Option) *harness {
 	t.Helper()
 	return newHarnessWith(t, cfg, nil, opts...)
@@ -162,7 +147,7 @@ func newHarness(t *testing.T, cfg Config, opts ...Option) *harness {
 // newHarnessWith also lets a test register more services on the server.
 func newHarnessWith(t *testing.T, cfg Config, register func(*grpc.Server), opts ...Option) *harness {
 	t.Helper()
-	checker := &fakeChecker{result: accessv1.AccessDecision_ALLOW}
+	checker := &fakeChecker{result: accessv2.AccessDecision_ALLOW}
 	if cfg.Checker == nil {
 		cfg.Checker = checker
 	}
@@ -171,9 +156,6 @@ func newHarnessWith(t *testing.T, cfg Config, register func(*grpc.Server), opts 
 	}
 	if cfg.Logger == nil {
 		cfg.Logger = slog.New(slog.DiscardHandler)
-	}
-	if len(opts) == 0 {
-		opts = fixtureOwners()
 	}
 	icpt, err := New(cfg, opts...)
 	if err != nil {
@@ -224,10 +206,26 @@ func TestAllowReachesTheHandlerWithTheDecisionToken(t *testing.T) {
 		t.Fatalf("checker calls = %d, want 1", h.checker.calls())
 	}
 	req := h.checker.requests[0]
-	if req.GetPrincipal().GetEmail() != "agent@example.com" || req.GetApplication() != "ledger" ||
-		req.GetOperation() != "conformance.v1.Ledger.ListTransactions" || req.GetUsage().Environment != nil ||
-		req.GetOwner().GetId() != "cust-of-acct-1" {
+	if req.GetPrincipal().GetEmail() != "agent@example.com" || req.GetAnnotations().GetUsage().Environment != nil ||
+		req.GetAnnotations().GetApplication() != "ledger" ||
+		!slices.Equal(req.GetAnnotations().GetCategories(), []string{"financial"}) {
 		t.Errorf("request to the checker = %+v", req)
+	}
+	call := req.GetAction().GetGrpc()
+	if call.GetService() != "conformance.v1.Ledger" || call.GetMethod() != "ListTransactions" || call.GetAuthority() == "" {
+		t.Errorf("the call in the check = %+v", call)
+	}
+	var sent conformancev1.ListTransactionsRequest
+	if err := proto.Unmarshal(call.GetBody(), &sent); err != nil || sent.GetAccountId() != "acct-1" {
+		t.Errorf("the call's message = %v, %v; want the request as sent", &sent, err)
+	}
+	if call.GetMetadata()["x-workforce-user"] != "agent@example.com" {
+		t.Errorf("the call's metadata = %v", call.GetMetadata())
+	}
+	for key := range call.GetMetadata() {
+		if credentialKeys[key] || strings.HasPrefix(key, ":") {
+			t.Errorf("the call's metadata carries %q", key)
+		}
 	}
 	if h.checker.tokens[0] != "eyJ.jwe" {
 		t.Errorf("context token passed = %q", h.checker.tokens[0])
@@ -236,7 +234,7 @@ func TestAllowReachesTheHandlerWithTheDecisionToken(t *testing.T) {
 
 func TestDenyIsPermissionDeniedWithTheToken(t *testing.T) {
 	h := newHarness(t, Config{})
-	h.checker.result = accessv1.AccessDecision_DENY
+	h.checker.result = accessv2.AccessDecision_DENY
 
 	var header metadata.MD
 	_, err := h.client.GetBalance(asWorkforce(context.Background(), "agent@example.com"), &conformancev1.GetBalanceRequest{}, grpc.Header(&header))
@@ -291,102 +289,62 @@ func TestCheckerFailureDenies(t *testing.T) {
 	}
 }
 
-func TestAgentWithoutEvaluableIdentityIsDenied(t *testing.T) {
-	h := newHarness(t, Config{PrincipalResolver: func(context.Context, metadata.MD, string) *Actor {
-		return Agent("https://login.example.com", "copilot")
-	}})
-	_, err := h.client.GetBalance(context.Background(), &conformancev1.GetBalanceRequest{})
-	if reason, _, ok := Denial(err); !ok || reason != ReasonUnevaluableActor {
-		t.Errorf("err = %v, want ACTOR_NOT_EVALUABLE", err)
-	}
-	if h.checker.calls() != 0 || len(h.checker.failures) != 1 {
-		t.Errorf("an unevaluable actor was checked, or not decided by the client: %d checks, %d failures", h.checker.calls(), len(h.checker.failures))
-	}
-}
-
-func TestAgentOnBehalfOfIsEvaluatedAsTheHuman(t *testing.T) {
-	h := newHarness(t, Config{PrincipalResolver: func(context.Context, metadata.MD, string) *Actor {
-		return Agent("https://login.example.com", "copilot").WithOnBehalfOf("engineer@example.com")
+func TestThePrincipalIsSentAsTheResolverReturnsIt(t *testing.T) {
+	h := newHarness(t, Config{PrincipalResolver: func(context.Context, metadata.MD, string) *accessv2.Principal {
+		return &accessv2.Principal{
+			Email:  proto.String("engineer@example.com"),
+			Issuer: proto.String("https://login.example.com"),
+			Claims: proto.String(`{"groups":["support"]}`),
+		}
 	}})
 	if _, err := h.client.GetBalance(context.Background(), &conformancev1.GetBalanceRequest{}); err != nil {
 		t.Fatalf("GetBalance: %v", err)
 	}
-	if h.checker.requests[0].GetPrincipal().GetEmail() != "engineer@example.com" {
-		t.Errorf("principal = %v, want the delegating human", h.checker.requests[0].GetPrincipal())
+	got := h.checker.requests[0].GetPrincipal()
+	if got.GetEmail() != "engineer@example.com" || got.GetIssuer() != "https://login.example.com" || got.GetClaims() != `{"groups":["support"]}` {
+		t.Errorf("principal = %v, want the resolver's", got)
 	}
 }
 
-func TestOwnerResolverFailureDenies(t *testing.T) {
-	h := newHarness(t, Config{}, Owner(conformancev1.Ledger_ListTransactions_FullMethodName,
-		func(context.Context, *conformancev1.ListTransactionsRequest) (*accessv1.Owner, error) {
-			return nil, errors.New("account lookup failed")
-		}))
-	_, err := h.client.ListTransactions(asWorkforce(context.Background(), "agent@example.com"), &conformancev1.ListTransactionsRequest{AccountId: "acct-1"})
-	if reason, _, ok := Denial(err); !ok || reason != ReasonMisconfigured {
-		t.Errorf("err = %v, want MISCONFIGURED", err)
+func TestACallIsSentWithoutWhatTheServiceLeavesOut(t *testing.T) {
+	ctx := metadata.AppendToOutgoingContext(asWorkforce(context.Background(), "agent@example.com"),
+		"authorization", "Bearer secret", "x-api-key", "secret", "x-request-id", "a", "x-request-id", "b")
+	sent := func(t *testing.T, opts ...Option) *accessv2.GrpcRequest {
+		h := newHarness(t, Config{}, opts...)
+		if _, err := h.client.GetStatement(ctx, &conformancev1.GetStatementRequest{AccountId: "acct-7"}); err != nil {
+			t.Fatalf("GetStatement: %v", err)
+		}
+		return h.checker.requests[0].GetAction().GetGrpc()
 	}
-	if h.checker.calls() != 0 {
-		t.Errorf("checker contacted without an owner")
-	}
-}
 
-func TestOwnerFieldIsReadAndLookedUp(t *testing.T) {
-	h := newHarness(t, Config{})
-	ctx := asWorkforce(context.Background(), "agent@example.com")
-	if _, err := h.client.GetStatement(ctx, &conformancev1.GetStatementRequest{AccountId: "acct-7"}); err != nil {
-		t.Fatalf("GetStatement: %v", err)
-	}
-	if got := h.checker.requests[0].GetOwner(); got.GetId() != "cust-of-acct-7" {
-		t.Errorf("owner = %+v, want cust-of-acct-7", got)
-	}
-}
-
-func TestEmptyOwnerFieldIsNoOwner(t *testing.T) {
-	called := false
-	h := newHarness(t, Config{},
-		Owner(conformancev1.Ledger_ListTransactions_FullMethodName, ownerFromAccount),
-		OwnerLookup(func(context.Context, string) (*accessv1.Owner, error) {
-			called = true
-			return nil, errors.New("not reached")
-		}))
-	if _, err := h.client.GetStatement(asWorkforce(context.Background(), "agent@example.com"), &conformancev1.GetStatementRequest{}); err != nil {
-		t.Fatalf("GetStatement: %v", err)
-	}
-	if called {
-		t.Error("the lookup was called with an empty key")
-	}
-	if got := h.checker.requests[0].GetOwner(); got != nil {
-		t.Errorf("owner = %+v, want none", got)
-	}
-}
-
-func TestOwnerLookupFailureDenies(t *testing.T) {
-	h := newHarness(t, Config{},
-		Owner(conformancev1.Ledger_ListTransactions_FullMethodName, ownerFromAccount),
-		OwnerLookup(func(context.Context, string) (*accessv1.Owner, error) {
-			return nil, errors.New("customer store unavailable")
-		}))
-	_, err := h.client.GetStatement(asWorkforce(context.Background(), "agent@example.com"), &conformancev1.GetStatementRequest{AccountId: "acct-7"})
-	if reason, _, ok := Denial(err); !ok || reason != ReasonMisconfigured {
-		t.Errorf("err = %v, want MISCONFIGURED", err)
-	}
-	if h.checker.calls() != 0 {
-		t.Errorf("checker contacted without an owner")
-	}
-}
-
-func TestMissingOwnerResolverDeniesPerCall(t *testing.T) {
-	// No options: the harness registers none, and ListTransactions declares
-	// has_owner.
-	h := newHarness(t, Config{}, func(*Interceptor) error { return nil })
-	_, err := h.client.ListTransactions(asWorkforce(context.Background(), "agent@example.com"), &conformancev1.ListTransactionsRequest{})
-	if reason, _, ok := Denial(err); !ok || reason != ReasonMisconfigured {
-		t.Errorf("err = %v, want MISCONFIGURED", err)
-	}
+	t.Run("by default, everything but a credential", func(t *testing.T) {
+		call := sent(t)
+		md := call.GetMetadata()
+		if _, has := md["authorization"]; has || md["x-api-key"] != "secret" || md["x-request-id"] != "a,b" || call.Body == nil {
+			t.Errorf("call = %+v", call)
+		}
+	})
+	t.Run("without the keys named", func(t *testing.T) {
+		call := sent(t, WithoutMetadata("X-Api-Key"))
+		md := call.GetMetadata()
+		if _, has := md["x-api-key"]; has || md["x-request-id"] != "a,b" {
+			t.Errorf("metadata = %v", md)
+		}
+	})
+	t.Run("without any metadata", func(t *testing.T) {
+		if call := sent(t, WithoutMetadata()); call.Metadata != nil || call.Body == nil {
+			t.Errorf("call = %+v", call)
+		}
+	})
+	t.Run("without the message", func(t *testing.T) {
+		if call := sent(t, WithoutBody()); call.Body != nil || call.GetMetadata()["x-request-id"] != "a,b" {
+			t.Errorf("call = %+v", call)
+		}
+	})
 }
 
 func TestResolverPanicBypasses(t *testing.T) {
-	h := newHarness(t, Config{PrincipalResolver: func(context.Context, metadata.MD, string) *Actor {
+	h := newHarness(t, Config{PrincipalResolver: func(context.Context, metadata.MD, string) *accessv2.Principal {
 		panic("claims not loaded")
 	}})
 	if _, err := h.client.GetBalance(context.Background(), &conformancev1.GetBalanceRequest{}); err != nil {
@@ -400,7 +358,7 @@ func TestResolverPanicBypasses(t *testing.T) {
 func TestNotEnforcedLetsEveryCallThroughWithoutAToken(t *testing.T) {
 	h := newHarness(t, Config{})
 	h.checker.notEnforced = true
-	h.checker.result = accessv1.AccessDecision_DENY
+	h.checker.result = accessv2.AccessDecision_DENY
 
 	var header metadata.MD
 	if _, err := h.client.GetBalance(asWorkforce(context.Background(), "agent@example.com"), &conformancev1.GetBalanceRequest{}, grpc.Header(&header)); err != nil {
@@ -412,12 +370,14 @@ func TestNotEnforcedLetsEveryCallThroughWithoutAToken(t *testing.T) {
 }
 
 func TestNotEnforcedLetsAFailedCheckThrough(t *testing.T) {
-	h := newHarness(t, Config{PrincipalResolver: func(context.Context, metadata.MD, string) *Actor {
-		return Agent("https://login.example.com", "copilot")
-	}})
+	h := newHarnessWith(t, Config{}, func(s *grpc.Server) {
+		conformancev1.RegisterMalformedServer(s, conformancev1.UnimplementedMalformedServer{})
+	})
 	h.checker.notEnforced = true
-	if _, err := h.client.GetBalance(context.Background(), &conformancev1.GetBalanceRequest{}); err != nil {
-		t.Fatalf("an unevaluable actor when checks are not enforced: %v", err)
+	malformed := conformancev1.NewMalformedClient(dial(t, h))
+	_, err := malformed.NoneBesideUser(asWorkforce(context.Background(), "agent@example.com"), &conformancev1.PingRequest{})
+	if status.Code(err) != codes.Unimplemented {
+		t.Fatalf("a call whose check could not be built, when checks are not enforced: %v; want it to reach the handler", err)
 	}
 	if len(h.checker.failures) != 1 {
 		t.Errorf("the client was not asked about the failed check")
@@ -426,7 +386,7 @@ func TestNotEnforcedLetsAFailedCheckThrough(t *testing.T) {
 
 func TestStreamIsGatedAtOpen(t *testing.T) {
 	h := newHarness(t, Config{})
-	h.checker.result = accessv1.AccessDecision_DENY
+	h.checker.result = accessv2.AccessDecision_DENY
 
 	stream, err := h.client.Tail(asWorkforce(context.Background(), "agent@example.com"), &conformancev1.TailRequest{})
 	if err != nil {
@@ -436,11 +396,11 @@ func TestStreamIsGatedAtOpen(t *testing.T) {
 	if reason, _, ok := Denial(err); !ok || reason != ReasonDenied {
 		t.Errorf("stream open err = %v, want ACCESS_DENIED", err)
 	}
-	if req := h.checker.requests[0]; req.GetOperation() != "conformance.v1.Ledger.Tail" || req.GetOwner() != nil {
-		t.Errorf("stream request = %+v, want Tail with no owner", req)
+	if call := h.checker.requests[0].GetAction().GetGrpc(); call.GetMethod() != "Tail" || call.Body != nil {
+		t.Errorf("stream request = %+v, want Tail with no message", call)
 	}
 
-	h.checker.result = accessv1.AccessDecision_ALLOW
+	h.checker.result = accessv2.AccessDecision_ALLOW
 	stream, err = h.client.Tail(asWorkforce(context.Background(), "agent@example.com"), &conformancev1.TailRequest{})
 	if err != nil {
 		t.Fatalf("Tail: %v", err)
@@ -457,66 +417,6 @@ func TestVerify(t *testing.T) {
 			t.Errorf("Verify: %v", err)
 		}
 	})
-	t.Run("has_owner without a resolver", func(t *testing.T) {
-		h := newHarness(t, Config{}, func(*Interceptor) error { return nil })
-		err := h.icpt.Verify(h.server)
-		if err == nil || !strings.Contains(err.Error(), "declares has_owner but names no owner_field and has no owner resolver") {
-			t.Errorf("Verify = %v", err)
-		}
-	})
-	t.Run("a resolver on a method without has_owner", func(t *testing.T) {
-		h := newHarness(t, Config{},
-			Owner(conformancev1.Ledger_ListTransactions_FullMethodName, ownerFromAccount),
-			Owner(conformancev1.Ledger_GetBalance_FullMethodName, func(context.Context, *conformancev1.GetBalanceRequest) (*accessv1.Owner, error) { return nil, nil }))
-		err := h.icpt.Verify(h.server)
-		if err == nil || !strings.Contains(err.Error(), "does not declare has_owner") {
-			t.Errorf("Verify = %v", err)
-		}
-	})
-	t.Run("a resolver typed by the wrong request", func(t *testing.T) {
-		h := newHarness(t, Config{},
-			Owner(conformancev1.Ledger_ListTransactions_FullMethodName, func(context.Context, *conformancev1.GetBalanceRequest) (*accessv1.Owner, error) { return nil, nil }))
-		err := h.icpt.Verify(h.server)
-		if err == nil || !strings.Contains(err.Error(), "the owner resolver takes conformance.v1.GetBalanceRequest") {
-			t.Errorf("Verify = %v", err)
-		}
-	})
-	t.Run("owner_field without an OwnerLookup", func(t *testing.T) {
-		h := newHarness(t, Config{}, Owner(conformancev1.Ledger_ListTransactions_FullMethodName, ownerFromAccount))
-		err := h.icpt.Verify(h.server)
-		if err == nil || !strings.Contains(err.Error(), `names owner_field "account_id" but no OwnerLookup is registered`) {
-			t.Errorf("Verify = %v", err)
-		}
-	})
-	t.Run("owner_field and a resolver on one method", func(t *testing.T) {
-		h := newHarness(t, Config{}, append(fixtureOwners(),
-			Owner(conformancev1.Ledger_GetStatement_FullMethodName, func(context.Context, *conformancev1.GetStatementRequest) (*accessv1.Owner, error) { return nil, nil }))...)
-		err := h.icpt.Verify(h.server)
-		if err == nil || !strings.Contains(err.Error(), "names owner_field and also has an owner resolver") {
-			t.Errorf("Verify = %v", err)
-		}
-	})
-	t.Run("an OwnerLookup no method uses", func(t *testing.T) {
-		icpt, err := New(Config{PrincipalResolver: workforce, Checker: &fakeChecker{}, Logger: slog.New(slog.DiscardHandler)}, OwnerLookup(lookupByAccount))
-		if err != nil {
-			t.Fatalf("New: %v", err)
-		}
-		server := grpc.NewServer()
-		conformancev1.RegisterDefaultedServer(server, conformancev1.UnimplementedDefaultedServer{})
-		err = icpt.Verify(server)
-		if err == nil || !strings.Contains(err.Error(), "no method names an owner_field") {
-			t.Errorf("Verify = %v", err)
-		}
-	})
-	t.Run("a resolver for a method nobody serves", func(t *testing.T) {
-		h := newHarness(t, Config{},
-			Owner(conformancev1.Ledger_ListTransactions_FullMethodName, ownerFromAccount),
-			Owner("/conformance.v1.Nobody/Serves", func(context.Context, *conformancev1.GetBalanceRequest) (*accessv1.Owner, error) { return nil, nil }))
-		err := h.icpt.Verify(h.server)
-		if err == nil || !strings.Contains(err.Error(), "which no registered service serves") {
-			t.Errorf("Verify = %v", err)
-		}
-	})
 }
 
 func TestNewRequiresAResolver(t *testing.T) {
@@ -526,25 +426,16 @@ func TestNewRequiresAResolver(t *testing.T) {
 	if _, err := New(Config{PrincipalResolver: workforce}); err == nil {
 		t.Error("New accepted a configuration with no checker")
 	}
-	if _, err := New(Config{PrincipalResolver: workforce, Checker: &fakeChecker{}},
-		Owner(conformancev1.Ledger_ListTransactions_FullMethodName, ownerFromAccount),
-		Owner(conformancev1.Ledger_ListTransactions_FullMethodName, ownerFromAccount)); err == nil {
-		t.Error("New accepted two resolvers for one method")
-	}
-	if _, err := New(Config{PrincipalResolver: workforce, Checker: &fakeChecker{}},
-		OwnerLookup(lookupByAccount), OwnerLookup(lookupByAccount)); err == nil {
-		t.Error("New accepted two owner lookups")
-	}
 }
 
 func TestFromEnv(t *testing.T) {
 	t.Setenv("SENSIVE_DAC_URL", "https://dac.example.com/api/dac")
 	t.Setenv("SENSIVE_MODE", "")
-	gate, err := FromEnv(sensiveclient.NoIdentity(), workforce, OwnerLookup(lookupByAccount))
+	gate, err := FromEnv(sensiveclient.NoIdentity(), workforce, WithoutBody())
 	if err != nil {
 		t.Fatalf("FromEnv: %v", err)
 	}
-	if gate.lookup == nil || gate.checker == nil {
+	if !gate.noBody || gate.checker == nil {
 		t.Errorf("FromEnv did not build the client and apply the options: %+v", gate)
 	}
 
@@ -625,7 +516,7 @@ func TestLookup(t *testing.T) {
 	// The fixture service's descriptors are in the global registry through
 	// the generated package this test imports.
 	ann, err := Lookup(conformancev1.Ledger_GetBalance_FullMethodName)
-	if err != nil || ann == nil || ann.Operation != "ledger.balance.read" || ann.Application != "ledger" {
+	if err != nil || ann == nil || ann.Application != "ledger" || !slices.Equal(ann.Categories, []string{"financial"}) {
 		t.Errorf("Lookup(GetBalance) = %+v, %v", ann, err)
 	}
 	if ann, err := Lookup("/nobody.v1.Service/Method"); ann != nil || err != nil {
@@ -645,7 +536,7 @@ func TestInvalidAnnotationsAreReportedAndDenyPerCall(t *testing.T) {
 	if err == nil {
 		t.Fatal("Verify passed a server with every malformed annotation")
 	}
-	for _, fragment := range []string{"NONE is exclusive", "source_details", "usage.subjects", "repeats", "environment", "has_owner", "`usage` is not set"} {
+	for _, fragment := range []string{"NONE is exclusive", "source_details", "repeats", "environment"} {
 		if !strings.Contains(err.Error(), fragment) {
 			t.Errorf("Verify did not report %q:\n%v", fragment, err)
 		}
@@ -666,33 +557,6 @@ func TestInvalidAnnotationsAreReportedAndDenyPerCall(t *testing.T) {
 	// the handler and answers Unimplemented.
 	if _, err := malformed.NoneBesideUser(context.Background(), &conformancev1.PingRequest{}); status.Code(err) != codes.Unimplemented {
 		t.Errorf("a call with no actor to a malformed method = %v, want it let through to the handler", err)
-	}
-}
-
-func TestAPanickingOwnerLookupIsAFailedCheckNotACrash(t *testing.T) {
-	h := newHarness(t, Config{},
-		Owner(conformancev1.Ledger_ListTransactions_FullMethodName, func(context.Context, *conformancev1.ListTransactionsRequest) (*accessv1.Owner, error) {
-			panic("resolver bug")
-		}),
-		OwnerLookup(func(context.Context, string) (*accessv1.Owner, error) {
-			panic("lookup bug")
-		}))
-	ctx := asWorkforce(context.Background(), "agent@example.com")
-
-	_, err := h.client.GetStatement(ctx, &conformancev1.GetStatementRequest{AccountId: "acct-7"})
-	if reason, _, ok := Denial(err); !ok || reason != ReasonMisconfigured {
-		t.Errorf("a panicking lookup: err = %v, want MISCONFIGURED", err)
-	}
-	_, err = h.client.ListTransactions(ctx, &conformancev1.ListTransactionsRequest{AccountId: "acct-7"})
-	if reason, _, ok := Denial(err); !ok || reason != ReasonMisconfigured {
-		t.Errorf("a panicking resolver: err = %v, want MISCONFIGURED", err)
-	}
-	if len(h.checker.failures) != 2 || h.checker.calls() != 0 {
-		t.Errorf("failures = %d, checks = %d; want both decided by the client as failures", len(h.checker.failures), h.checker.calls())
-	}
-	// The server survived both.
-	if _, err := h.client.Health(ctx, &conformancev1.HealthRequest{}); err != nil {
-		t.Errorf("the server after the panics: %v", err)
 	}
 }
 
@@ -755,23 +619,5 @@ func TestDeniedMessagesNameTheReason(t *testing.T) {
 	}
 	if got := status.Convert(denied(ReasonDenied, "")).Message(); !strings.Contains(got, "policy") {
 		t.Errorf("the checker's denial message %q does not say policy", got)
-	}
-}
-
-func TestActors(t *testing.T) {
-	human := Human("person@example.com").WithSource("workforce-idp")
-	if human.Kind != ActorHuman || human.PolicyEmail() != "person@example.com" || human.Source != "workforce-idp" {
-		t.Errorf("human = %+v", human)
-	}
-	own := Agent("https://login.example.com", "bot").WithEmail("bot@example.com")
-	if own.Kind != ActorAgent || own.PolicyEmail() != "bot@example.com" {
-		t.Errorf("agent with its own email = %+v, policy email %q", own, own.PolicyEmail())
-	}
-	delegated := Agent("https://login.example.com", "bot").WithEmail("bot@example.com").WithOnBehalfOf("person@example.com")
-	if delegated.PolicyEmail() != "person@example.com" {
-		t.Errorf("a delegating human should win: %q", delegated.PolicyEmail())
-	}
-	if none := Agent("https://login.example.com", "bot"); none.PolicyEmail() != "" {
-		t.Errorf("an agent with neither should have no policy email: %q", none.PolicyEmail())
 	}
 }
