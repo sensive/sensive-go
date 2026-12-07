@@ -54,6 +54,8 @@ message Principal {
   // this is its payload, without the signature. A token for an agent acting
   // for a person names the agent in its `act` claim (RFC 8693, section
   // 4.1), which is sent with the rest.
+  //
+  // See https://www.rfc-editor.org/rfc/rfc8693#section-4.1.
   optional string claims = 3;
 }
 
@@ -75,27 +77,39 @@ message Action {
   }
 }
 
-// An HTTP request, as it arrives. The method and the URI are required. The
-// headers and the body are optional: an application sends what it has, and
-// may leave out either.
+// An HTTP request, as it arrives. The method is required, and so is what
+// the request is sent to, said one of two ways: as its parts, `scheme`,
+// `host` and `path`, the way a server receives them, or as one `uri`. An
+// application sends the form it has, and the checker rejects a request with
+// both or with neither. The headers and the body are optional: an
+// application sends what it has, and may leave out either. The headers have
+// two forms too, `headers` and `header_map`, and a request with both is
+// rejected.
 message HttpRequest {
   // The request method (RFC 9110, section 9), unchanged: methods are
   // case-sensitive, so `GET` and never `get`.
+  //
+  // See https://www.rfc-editor.org/rfc/rfc9110#section-9.
   optional string method = 1;
 
-  // The target URI (RFC 9110, section 7.1): the scheme, the host the client
-  // addresses, the path and the query. A server that sees only a path
-  // builds it from the connection's scheme, the request's `Host` (behind a
-  // proxy it trusts, the host that proxy forwards) and the request target.
-  // A fragment is never sent, so a URI that carries one is rejected.
+  // The target URI (RFC 9110, section 7.1), whole: the scheme, the host the
+  // client addresses, the path and the query. For an application that has
+  // the URI as one value; one that has its parts sends `scheme`, `host` and
+  // `path` instead. A fragment is never sent, so a URI that carries one is
+  // rejected.
+  //
+  // See https://www.rfc-editor.org/rfc/rfc9110#section-7.1.
   optional string uri = 2;
 
   // The request's header fields, each name lowercased (as HTTP/2 writes
   // them), with the values of a field sent on several lines combined into
-  // one, separated by commas (RFC 9110, section 5.3). Optional: some
-  // protocols carried over HTTP name their operation in a header
-  // (`x-amz-target`, `soapaction`), which the checker can read only if it
-  // is sent.
+  // one, separated by commas (RFC 9110, section 5.3). For an application
+  // whose framework gives it one value for a name; one that has every line
+  // sends `header_map` instead. Optional: some protocols carried over HTTP
+  // name their operation in a header (`x-amz-target`, `soapaction`), which
+  // the checker can read only if it is sent.
+  //
+  // See https://www.rfc-editor.org/rfc/rfc9110#section-5.3.
   //
   // Never send a header that carries a credential: who the application
   // verifies goes in `principal`. The checker rejects a request that
@@ -110,28 +124,85 @@ message HttpRequest {
   // only if it is sent. A body that would take the request over the API's
   // limit is left out, never cut short.
   optional bytes body = 4;
+
+  // The URI's scheme, lowercase. Absent when the application does not know
+  // it, as behind a proxy that does not say.
+  optional string scheme = 5;
+
+  // The host the client addresses: the request's `Host` header or
+  // `:authority`, with the port when it carries one. Behind a proxy the
+  // application trusts, the host that proxy forwards. Absent when the
+  // application does not know it.
+  //
+  // See https://www.rfc-editor.org/rfc/rfc9110#section-7.2 and, for
+  // `:authority`, https://www.rfc-editor.org/rfc/rfc9113#section-8.3.1.
+  optional string host = 6;
+
+  // The request target, as it appears in the first line of the request: the
+  // path and the query, with no decoding. A fragment is never sent, so a
+  // path that carries one is rejected.
+  //
+  // See https://www.rfc-editor.org/rfc/rfc9112#section-3.2.
+  optional string path = 7;
+
+  // The request's header fields, one entry for each line, so a name sent
+  // several times appears several times. What `headers` says, for an
+  // application whose framework gives it every line; the rule against
+  // credentials is the same.
+  HeaderMap header_map = 8;
+}
+
+// An HTTP request's header fields as a list, which a map cannot be: a
+// header may be sent more than once.
+message HeaderMap {
+  // The header fields, in the order the application has them.
+  repeated HeaderValue headers = 1;
+}
+
+// One header field: a name and a value.
+message HeaderValue {
+  // The field's name, lowercased (as HTTP/2 writes it).
+  optional string key = 1;
+
+  // The field's value.
+  optional string value = 2;
 }
 
 // A gRPC call, as it arrives. The service and the method are required. The
 // authority, the metadata and the request message are optional: an
 // application sends what it has.
+//
+// gRPC over HTTP/2 defines each part of a call named here:
+// https://github.com/grpc/grpc/blob/master/doc/PROTOCOL-HTTP2.md.
 message GrpcRequest {
   // The `:authority` the call is sent to: the host, and the port when it
   // is not the scheme's default. Absent when the application does not know
   // it; never a made-up value.
+  //
+  // See https://www.rfc-editor.org/rfc/rfc9113#section-8.3.1.
   optional string authority = 1;
 
   // The fully qualified name of the service the call's path names
-  // (`/<service>/<method>`).
+  // (`/<service>/<method>`): its protobuf package, a dot and the service's
+  // name.
+  //
+  // See `Path` in
+  // https://github.com/grpc/grpc/blob/master/doc/PROTOCOL-HTTP2.md#requests.
   optional string service = 2;
 
   // The method the call's path names, within `service`.
+  //
+  // See `Path` in
+  // https://github.com/grpc/grpc/blob/master/doc/PROTOCOL-HTTP2.md#requests.
   optional string method = 3;
 
   // The call's custom metadata, each key as gRPC writes it, lowercase,
   // with the values of a key sent several times combined into one,
   // separated by commas. A binary key's (`-bin`) value is left as it is,
   // base64-encoded. Optional, as an HTTP request's headers are.
+  //
+  // See `Custom-Metadata` in
+  // https://github.com/grpc/grpc/blob/master/doc/PROTOCOL-HTTP2.md#requests.
   //
   // Never send a key that carries a credential. As with HTTP headers, the
   // checker rejects a request that includes `authorization`,
@@ -182,6 +253,8 @@ message Endpoint {
   // The IP address the request comes from, IPv4 in dotted decimal or IPv6
   // in its text form (RFC 5952): the peer's address, or, behind a proxy the
   // application trusts, the client's address as that proxy forwards it.
+  //
+  // See https://www.rfc-editor.org/rfc/rfc5952#section-4.
   optional string address = 1;
 
   // The certificate chain the device presents in the TLS handshake, the

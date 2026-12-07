@@ -54,7 +54,8 @@ func checkFor(email string, p permission) *accessv2.CheckAccessRequest {
 			Protocol: &accessv2.Action_Http{
 				Http: &accessv2.HttpRequest{
 					Method: proto.String(p.Action),
-					Uri:    proto.String("https://support.acme.internal" + p.Name),
+					Host:   proto.String("support.acme.internal"),
+					Path:   proto.String(p.Name),
 				},
 			},
 		}
@@ -79,14 +80,14 @@ func Example_permissionService() {
 		case action.GetGrpc() != nil:
 			fmt.Println("grpc", action.GetGrpc().GetService(), action.GetGrpc().GetMethod())
 		case action.GetHttp() != nil:
-			fmt.Println("http", action.GetHttp().GetMethod(), action.GetHttp().GetUri())
+			fmt.Println("http", action.GetHttp().GetMethod(), action.GetHttp().GetHost(), action.GetHttp().GetPath())
 		default:
 			fmt.Println("no action:", check.GetDetails())
 		}
 	}
 	// Output:
 	// grpc acme.groups.v1.Groups ListMembers
-	// http POST https://support.acme.internal/cases/export
+	// http POST support.acme.internal /cases/export
 	// no action: map[action:READ name:get_report_config type:MCP_TOOL]
 	// no action: map[action:READ name:payments/production type:DATABASE]
 }
