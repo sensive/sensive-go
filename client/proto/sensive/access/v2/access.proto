@@ -78,13 +78,13 @@ message Action {
 }
 
 // An HTTP request, as it arrives. The method is required, and so is what
-// the request is sent to, said one of two ways: as its parts, `scheme`,
-// `host` and `path`, the way a server receives them, or as one `uri`. An
+// the request is sent to, its `target`, said one of two ways: as `parts`,
+// the scheme, host and path a server receives, or as one `uri`. An
 // application sends the form it has, and the checker rejects a request with
-// both or with neither. The headers and the body are optional: an
-// application sends what it has, and may leave out either. The headers have
-// two forms too, `headers` and `header_map`, and a request with both is
-// rejected.
+// neither. The headers and the body are optional: an application sends what
+// it has, and may leave out either. The headers have two forms,
+// `headers` and `header_map`; the checker rejects a request that sets both,
+// whether or not they agree.
 message HttpRequest {
   // The request method (RFC 9110, section 9), unchanged: methods are
   // case-sensitive, so `GET` and never `get`.
@@ -92,14 +92,20 @@ message HttpRequest {
   // See https://www.rfc-editor.org/rfc/rfc9110#section-9.
   optional string method = 1;
 
-  // The target URI (RFC 9110, section 7.1), whole: the scheme, the host the
-  // client addresses, the path and the query. For an application that has
-  // the URI as one value; one that has its parts sends `scheme`, `host` and
-  // `path` instead. A fragment is never sent, so a URI that carries one is
-  // rejected.
-  //
-  // See https://www.rfc-editor.org/rfc/rfc9110#section-7.1.
-  optional string uri = 2;
+  // What the request is sent to. Exactly one form is set.
+  oneof target {
+    // The target URI (RFC 9110, section 7.1), whole: the scheme, the host
+    // the client addresses, the path and the query. For an application that
+    // has the URI as one value. A fragment is never sent, so a URI that
+    // carries one is rejected.
+    //
+    // See https://www.rfc-editor.org/rfc/rfc9110#section-7.1.
+    string uri = 2;
+
+    // The target as its parts, for an application that has them apart, as
+    // a server does.
+    HttpTarget parts = 5;
+  }
 
   // The request's header fields, each name lowercased (as HTTP/2 writes
   // them), with the values of a field sent on several lines combined into
@@ -125,9 +131,20 @@ message HttpRequest {
   // limit is left out, never cut short.
   optional bytes body = 4;
 
+  // The request's header fields, one entry for each line, so a name sent
+  // several times appears several times. What `headers` says, for an
+  // application whose framework gives it every line; the rule against
+  // credentials is the same.
+  HeaderMap header_map = 6;
+}
+
+// What an HTTP request is sent to, as the parts a server receives. The path
+// is required. The scheme and the host are optional: an application leaves
+// out one it does not know.
+message HttpTarget {
   // The URI's scheme, lowercase. Absent when the application does not know
   // it, as behind a proxy that does not say.
-  optional string scheme = 5;
+  optional string scheme = 1;
 
   // The host the client addresses: the request's `Host` header or
   // `:authority`, with the port when it carries one. Behind a proxy the
@@ -136,20 +153,14 @@ message HttpRequest {
   //
   // See https://www.rfc-editor.org/rfc/rfc9110#section-7.2 and, for
   // `:authority`, https://www.rfc-editor.org/rfc/rfc9113#section-8.3.1.
-  optional string host = 6;
+  optional string host = 2;
 
-  // The request target, as it appears in the first line of the request: the
-  // path and the query, with no decoding. A fragment is never sent, so a
-  // path that carries one is rejected.
+  // The request target (HTTP/2's `:path`): the path and the query, with no
+  // decoding. A fragment is never sent, so a path that carries one is
+  // rejected.
   //
   // See https://www.rfc-editor.org/rfc/rfc9112#section-3.2.
-  optional string path = 7;
-
-  // The request's header fields, one entry for each line, so a name sent
-  // several times appears several times. What `headers` says, for an
-  // application whose framework gives it every line; the rule against
-  // credentials is the same.
-  HeaderMap header_map = 8;
+  optional string path = 3;
 }
 
 // An HTTP request's header fields as a list, which a map cannot be: a

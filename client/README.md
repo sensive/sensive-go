@@ -206,8 +206,12 @@ result := client.CheckAccess(ctx, &accessv2.CheckAccessRequest{
         Protocol: &accessv2.Action_Http{
             Http: &accessv2.HttpRequest{
                 Method: proto.String(r.Method),
-                Host:   proto.String(r.Host),
-                Path:   proto.String(r.URL.RequestURI()),
+                Target: &accessv2.HttpRequest_Parts{
+                    Parts: &accessv2.HttpTarget{
+                        Host: proto.String(r.Host),
+                        Path: proto.String(r.URL.RequestURI()),
+                    },
+                },
             },
         },
     },
@@ -223,7 +227,7 @@ if !result.Allowed() {
 | Field | What it is |
 |---|---|
 | `Principal` | The employee or AI agent acting: their `Email`, and the `Issuer` and `Claims` of the credential your service verified. Send whichever you have; all three go together |
-| `Action` | The request they sent, by its protocol: an `HttpRequest` or a `GrpcRequest`. An HTTP request says what it was sent to as its parts, `Scheme`, `Host` and `Path` (the path with its query), or as one `Uri`, and not both. Send the parts you have: leave out a scheme or a host your service does not know. Its headers go in `Headers`, one value for each name, or in `HeaderMap`, one entry for each line, and not both |
+| `Action` | The request they sent, by its protocol: an `HttpRequest` or a `GrpcRequest`. An HTTP request says what it was sent to in its `Target`, one of two forms: `Parts`, an `HttpTarget` with the `Scheme`, `Host` and `Path` (the path with its query) a server receives, or one `Uri`. Send the parts you have: the path is required, and you leave out a scheme or a host your service does not know. Its headers go in `Headers`, one value for each name, or in `HeaderMap`, one entry for each line; the checker rejects a request that sets both |
 | `Annotations` | What you declare about the operation in the taxonomy's vocabulary: its `Capability`, the application's `Categories` and your `Usage`; optional |
 | `ContextToken` | The context token the caller sent, in the `sensive-context-token` header; unset when there is none |
 | `Endpoint` | The device the principal is acting from, when your service knows it |
