@@ -130,10 +130,11 @@ var credentialKeys = map[string]bool{
 	ContextTokenKey:       true,
 }
 
-// maxBodyBytes is the largest request message a check carries. A larger
-// one is left out, never cut short, since part of a message cannot be
-// read.
-const maxBodyBytes = 1 << 20
+// maxBodyBytes is the largest request message a check carries: half of
+// the 64 KiB the checker takes in one check, which leaves the other half
+// for the rest of it. A larger message is left out, never cut short,
+// since part of a message cannot be read.
+const maxBodyBytes = 32 * 1024
 
 // New builds an Interceptor from the configuration and the options.
 func New(cfg Config, opts ...Option) (*Interceptor, error) {
