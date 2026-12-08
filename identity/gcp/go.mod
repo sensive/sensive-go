@@ -9,7 +9,7 @@ replace github.com/sensive/sensive-go/client => ../../client
 
 require (
 	cloud.google.com/go/compute/metadata v0.9.0
-	github.com/sensive/sensive-go/client v0.1.1
+	github.com/sensive/sensive-go/client v0.2.0
 	google.golang.org/grpc v1.77.0
 	google.golang.org/protobuf v1.36.11
 )
