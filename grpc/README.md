@@ -183,7 +183,7 @@ if err := gate.Verify(server); err != nil {
   the context token. `sensivegrpc.WithoutMetadata("x-api-key")` leaves
   out any other key that carries a secret in your service, and with no
   key named, all of the metadata. `sensivegrpc.WithoutBody()` leaves out
-  the request message, which is also left out when it is over 1 MiB.
+  the request message, which is also left out when it is over 32 KiB.
 - **`Close`**, once the server has stopped, closes the client the
   interceptors built, first sending the `LOG_ONLY` checks still in flight.
 - **`New(cfg, opts...)`** builds the interceptors from a `Config`: the

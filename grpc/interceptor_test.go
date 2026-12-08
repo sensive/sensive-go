@@ -336,6 +336,22 @@ func TestACallIsSentWithoutWhatTheServiceLeavesOut(t *testing.T) {
 			t.Errorf("call = %+v", call)
 		}
 	})
+	t.Run("a message up to the cap, and none over it", func(t *testing.T) {
+		// Field 1's tag and a three-byte length are four bytes of the message.
+		const framing = 4
+		at := &conformancev1.GetStatementRequest{AccountId: strings.Repeat("a", maxBodyBytes-framing)}
+		over := &conformancev1.GetStatementRequest{AccountId: strings.Repeat("a", maxBodyBytes-framing+1)}
+		if proto.Size(at) != maxBodyBytes || proto.Size(over) != maxBodyBytes+1 {
+			t.Fatalf("message sizes = %d, %d; want the cap and one over", proto.Size(at), proto.Size(over))
+		}
+		i := &Interceptor{}
+		if call := i.call("/conformance.v1.Ledger/GetStatement", nil, at); len(call.Body) != maxBodyBytes {
+			t.Errorf("a message at the cap: body of %d bytes, want it whole", len(call.Body))
+		}
+		if call := i.call("/conformance.v1.Ledger/GetStatement", nil, over); call.Body != nil {
+			t.Errorf("a message over the cap: body of %d bytes, want none", len(call.Body))
+		}
+	})
 	t.Run("without the message", func(t *testing.T) {
 		if call := sent(t, WithoutBody()); call.Body != nil || call.GetMetadata()["x-request-id"] != "a,b" {
 			t.Errorf("call = %+v", call)
