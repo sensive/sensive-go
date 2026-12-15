@@ -60,7 +60,8 @@ message Principal {
 }
 
 // What the principal is doing: the request the application receives,
-// described in the terms of its protocol.
+// described in the terms of its protocol, or an operation from the Sensive
+// catalog.
 //
 // Exactly one protocol is set; the checker rejects an action with none. A
 // protocol not listed here is not supported yet.
@@ -74,6 +75,9 @@ message Action {
 
     // A gRPC call.
     GrpcRequest grpc = 2;
+
+    // An operation from the Sensive catalog.
+    OperationCall operation = 3;
   }
 }
 
@@ -229,6 +233,54 @@ message GrpcRequest {
   // of a message cannot be read. For a client-streaming call, the first
   // message.
   optional bytes body = 5;
+}
+
+// An operation from the Sensive catalog, and the resources it acts on.
+//
+// Do not fill this in by hand. Your Sensive deployment provides a message
+// for each operation in the catalog, and the SDK builds this from it.
+message OperationCall {
+  // The application's name in the catalog.
+  optional string application = 1;
+
+  // The operation's name in the catalog.
+  optional string operation = 2;
+
+  // The resources the operation acts on.
+  repeated OperationTarget targets = 3;
+}
+
+// One resource an operation acts on: its type, and the resource as one of
+// the type's aliases, as the type's variables, or as an alias with the
+// variables it leaves out. The label and the type are required.
+//
+//   alias: {name: "arn", value: "arn:aws:s3:::reports/2026/q4.csv"}
+//   variables: {bucket: "reports", key: "2026/q4.csv"}
+//
+// The resource must be identified completely, or the check is rejected.
+message OperationTarget {
+  // The part the resource plays in the operation.
+  optional string label = 1;
+
+  // The resource type's full name in the catalog.
+  optional string type = 2;
+
+  // The resource as one of its type's aliases.
+  TargetAlias alias = 3;
+
+  // The type's variables, by name: all of them, or those the alias
+  // leaves out. Never a credential or a secret.
+  map<string, string> variables = 4;
+}
+
+// A resource as one of its type's aliases. The name and the value are
+// required.
+message TargetAlias {
+  // The alias's name in the catalog.
+  optional string name = 1;
+
+  // The resource, as the alias writes it.
+  optional string value = 2;
 }
 
 // What the application's developer declares about the application and the

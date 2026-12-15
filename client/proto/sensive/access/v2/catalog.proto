@@ -1,0 +1,49 @@
+// Copyright 2026 Sensive, Inc.
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+// Options on the messages that Sensive generates from its catalog: one
+// message for each operation, and one for each type of resource an
+// operation acts on. An SDK reads the options to build the
+// `OperationCall` of a check from such a message.
+//
+// These are not options to write by hand. A generated file sets them.
+
+syntax = "proto3";
+
+package sensive.access.v2;
+
+import "google/protobuf/descriptor.proto";
+
+option go_package = "github.com/sensive/sensive-go/client/gen/sensive/access/v2;accessv2";
+
+// The operation a generated message stands for.
+message CatalogOperation {
+  // The application's name in the catalog.
+  string application = 1;
+
+  // The operation's name in the catalog.
+  string operation = 2;
+}
+
+// Extension numbers 58734 and 58735 come from the range protobuf sets
+// aside for in-house options, 50000 to 99999. A published number is never
+// reused or renumbered.
+extend google.protobuf.MessageOptions {
+  // On a generated message for an operation: the operation.
+  CatalogOperation catalog_operation = 58734;
+
+  // On a generated message for a type of resource: the type's full name
+  // in the catalog.
+  string catalog_type = 58735;
+}

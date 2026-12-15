@@ -227,7 +227,7 @@ if !result.Allowed() {
 | Field | What it is |
 |---|---|
 | `Principal` | The employee or AI agent acting: their `Email`, and the `Issuer` and `Claims` of the credential your service verified. Send whichever you have; all three go together |
-| `Action` | The request they sent, by its protocol: an `HttpRequest` or a `GrpcRequest`. An HTTP request says what it was sent to in its `Target`, one of two forms: `Parts`, an `HttpTarget` with the `Scheme`, `Host` and `Path` (the path with its query) a server receives, or one `Uri`. Send the parts you have: the path is required, and you leave out a scheme or a host your service does not know. Its headers go in `Headers`, one value for each name, or in `HeaderMap`, one entry for each line; the checker rejects a request that sets both |
+| `Action` | The request they sent, by its protocol: an `HttpRequest` or a `GrpcRequest`. It can instead be an operation from the Sensive catalog ([below](#an-operation-from-the-sensive-catalog)). An HTTP request says what it was sent to in its `Target`, one of two forms: `Parts`, an `HttpTarget` with the `Scheme`, `Host` and `Path` (the path with its query) a server receives, or one `Uri`. Send the parts you have: the path is required, and you leave out a scheme or a host your service does not know. Its headers go in `Headers`, one value for each name, or in `HeaderMap`, one entry for each line; the checker rejects a request that sets both |
 | `Annotations` | What you declare about the operation in the taxonomy's vocabulary: its `Capability`, the application's `Categories` and your `Usage`; optional |
 | `ContextToken` | The context token the caller sent, in the `sensive-context-token` header; unset when there is none |
 | `Endpoint` | The device the principal is acting from, when your service knows it |
@@ -271,10 +271,101 @@ result := client.CheckAccess(ctx, &accessv2.CheckAccessRequest{
 
 `taxonomyv1` is `github.com/sensive/sensive-go/client/gen/sensive/taxonomy/v1`.
 
+### An operation from the Sensive catalog
+
+To check an operation from the Sensive catalog, fill in the message your
+deployment generates for it and pass it to `Operation`:
+
+```go
+import awss3 "example.com/yourservice/sensive/catalog/aws_s3"
+
+result := client.CheckAccess(ctx, &accessv2.CheckAccessRequest{
+    Principal: &accessv2.Principal{
+        Email: proto.String("jane@acme.com"),
+    },
+    Action: sensiveclient.Operation(&awss3.GetObject{
+        Resource: &awss3.Object{
+            Form: &awss3.Object_Arn{
+                Arn: "arn:aws:s3:::reports/2026/q4.csv",
+            },
+        },
+    }),
+})
+```
+
+**Getting the messages.** Each application in the catalog has a `.proto`
+file that defines a message for each of its operations and for each kind
+of resource they act on.
+
+1. In your Sensive deployment, open the application's page and choose
+   **Download .proto**.
+2. Commit the file alongside your own protos, at the path its second line
+   gives. For S3 that is `sensive/catalog/aws_s3/aws_s3.proto`.
+3. Generate Go code from it. The file imports
+   `sensive/access/v2/catalog.proto`, which is in this module's `proto/`
+   directory, so add that directory to your import path:
+
+   ```sh
+   protoc -I . -I "$(go list -m -f '{{.Dir}}' github.com/sensive/sensive-go/client)/proto" \
+     --go_out=. --go_opt=paths=source_relative \
+     --go_opt=Msensive/catalog/aws_s3/aws_s3.proto=example.com/yourservice/sensive/catalog/aws_s3 \
+     sensive/catalog/aws_s3/aws_s3.proto
+   ```
+
+   The `M` option sets the Go package of the generated code. Use a path
+   in your own module.
+
+**Identifying a resource.** A resource's message has a `form` field with
+one choice for each way to identify the resource. The comment on each
+choice shows its format. This is an S3 object, from the downloaded file:
+
+```proto
+message Object {
+  message Variables {
+    string bucket = 1;
+    string key = 2;
+  }
+  oneof form {
+    Variables variables = 1;
+    // arn:aws:s3:::{bucket}/{key...}
+    string arn = 2;
+    // s3://{bucket}/{key...}
+    string s3_uri = 6;
+    // ... and other formats
+  }
+}
+```
+
+Set one of them, whichever your service already has: an identifier in
+one of the formats, or the separate values in `Variables`.
+
+```go
+// By ARN.
+&awss3.Object{
+    Form: &awss3.Object_Arn{
+        Arn: "arn:aws:s3:::reports/2026/q4.csv",
+    },
+}
+
+// By bucket and key.
+&awss3.Object{
+    Form: &awss3.Object_Variables_{
+        Variables: &awss3.Object_Variables{
+            Bucket: "reports",
+            Key:    "2026/q4.csv",
+        },
+    },
+}
+```
+
+The checker rejects a check whose resource is not fully identified. Do
+not put a credential or a secret in any of these fields.
+
 ### An action `Action` cannot describe yet
 
 Every check is of an action, and `Action` covers the kinds supported so
-far: an HTTP request and a gRPC call. Leave it out only
+far: an HTTP request, a gRPC call, and an operation from the Sensive
+catalog. Leave it out only
 when it cannot describe what the principal is doing yet, and send what you
 know in `Details`:
 
