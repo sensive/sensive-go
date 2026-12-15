@@ -92,7 +92,7 @@ func (x Mode_Value) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use Mode_Value.Descriptor instead.
 func (Mode_Value) EnumDescriptor() ([]byte, []int) {
-	return file_sensive_access_v2_access_proto_rawDescGZIP(), []int{10, 0}
+	return file_sensive_access_v2_access_proto_rawDescGZIP(), []int{13, 0}
 }
 
 type AccessDecision_Value int32
@@ -141,7 +141,7 @@ func (x AccessDecision_Value) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use AccessDecision_Value.Descriptor instead.
 func (AccessDecision_Value) EnumDescriptor() ([]byte, []int) {
-	return file_sensive_access_v2_access_proto_rawDescGZIP(), []int{11, 0}
+	return file_sensive_access_v2_access_proto_rawDescGZIP(), []int{14, 0}
 }
 
 // Who is making the request: a person, or an agent acting alone or for
@@ -229,7 +229,8 @@ func (x *Principal) GetClaims() string {
 }
 
 // What the principal is doing: the request the application receives,
-// described in the terms of its protocol.
+// described in the terms of its protocol, or an operation from the Sensive
+// catalog.
 //
 // Exactly one protocol is set; the checker rejects an action with none. A
 // protocol not listed here is not supported yet.
@@ -243,6 +244,7 @@ type Action struct {
 	//
 	//	*Action_Http
 	//	*Action_Grpc
+	//	*Action_Operation
 	Protocol      isAction_Protocol `protobuf_oneof:"protocol"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -303,6 +305,15 @@ func (x *Action) GetGrpc() *GrpcRequest {
 	return nil
 }
 
+func (x *Action) GetOperation() *OperationCall {
+	if x != nil {
+		if x, ok := x.Protocol.(*Action_Operation); ok {
+			return x.Operation
+		}
+	}
+	return nil
+}
+
 type isAction_Protocol interface {
 	isAction_Protocol()
 }
@@ -317,9 +328,16 @@ type Action_Grpc struct {
 	Grpc *GrpcRequest `protobuf:"bytes,2,opt,name=grpc,proto3,oneof"`
 }
 
+type Action_Operation struct {
+	// An operation from the Sensive catalog.
+	Operation *OperationCall `protobuf:"bytes,3,opt,name=operation,proto3,oneof"`
+}
+
 func (*Action_Http) isAction_Protocol() {}
 
 func (*Action_Grpc) isAction_Protocol() {}
+
+func (*Action_Operation) isAction_Protocol() {}
 
 // An HTTP request, as it arrives. The method is required, and so is what
 // the request is sent to, its `target`, said one of two ways: as `parts`,
@@ -776,6 +794,210 @@ func (x *GrpcRequest) GetBody() []byte {
 	return nil
 }
 
+// An operation from the Sensive catalog, and the resources it acts on.
+//
+// Do not fill this in by hand. Your Sensive deployment provides a message
+// for each operation in the catalog, and the SDK builds this from it.
+type OperationCall struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The application's name in the catalog.
+	Application *string `protobuf:"bytes,1,opt,name=application,proto3,oneof" json:"application,omitempty"`
+	// The operation's name in the catalog.
+	Operation *string `protobuf:"bytes,2,opt,name=operation,proto3,oneof" json:"operation,omitempty"`
+	// The resources the operation acts on.
+	Targets       []*OperationTarget `protobuf:"bytes,3,rep,name=targets,proto3" json:"targets,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *OperationCall) Reset() {
+	*x = OperationCall{}
+	mi := &file_sensive_access_v2_access_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *OperationCall) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*OperationCall) ProtoMessage() {}
+
+func (x *OperationCall) ProtoReflect() protoreflect.Message {
+	mi := &file_sensive_access_v2_access_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use OperationCall.ProtoReflect.Descriptor instead.
+func (*OperationCall) Descriptor() ([]byte, []int) {
+	return file_sensive_access_v2_access_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *OperationCall) GetApplication() string {
+	if x != nil && x.Application != nil {
+		return *x.Application
+	}
+	return ""
+}
+
+func (x *OperationCall) GetOperation() string {
+	if x != nil && x.Operation != nil {
+		return *x.Operation
+	}
+	return ""
+}
+
+func (x *OperationCall) GetTargets() []*OperationTarget {
+	if x != nil {
+		return x.Targets
+	}
+	return nil
+}
+
+// One resource an operation acts on: its type, and the resource as one of
+// the type's aliases, as the type's variables, or as an alias with the
+// variables it leaves out. The label and the type are required.
+//
+//	alias: {name: "arn", value: "arn:aws:s3:::reports/2026/q4.csv"}
+//	variables: {bucket: "reports", key: "2026/q4.csv"}
+//
+// The resource must be identified completely, or the check is rejected.
+type OperationTarget struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The part the resource plays in the operation.
+	Label *string `protobuf:"bytes,1,opt,name=label,proto3,oneof" json:"label,omitempty"`
+	// The resource type's full name in the catalog.
+	Type *string `protobuf:"bytes,2,opt,name=type,proto3,oneof" json:"type,omitempty"`
+	// The resource as one of its type's aliases.
+	Alias *TargetAlias `protobuf:"bytes,3,opt,name=alias,proto3" json:"alias,omitempty"`
+	// The type's variables, by name: all of them, or those the alias
+	// leaves out. Never a credential or a secret.
+	Variables     map[string]string `protobuf:"bytes,4,rep,name=variables,proto3" json:"variables,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *OperationTarget) Reset() {
+	*x = OperationTarget{}
+	mi := &file_sensive_access_v2_access_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *OperationTarget) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*OperationTarget) ProtoMessage() {}
+
+func (x *OperationTarget) ProtoReflect() protoreflect.Message {
+	mi := &file_sensive_access_v2_access_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use OperationTarget.ProtoReflect.Descriptor instead.
+func (*OperationTarget) Descriptor() ([]byte, []int) {
+	return file_sensive_access_v2_access_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *OperationTarget) GetLabel() string {
+	if x != nil && x.Label != nil {
+		return *x.Label
+	}
+	return ""
+}
+
+func (x *OperationTarget) GetType() string {
+	if x != nil && x.Type != nil {
+		return *x.Type
+	}
+	return ""
+}
+
+func (x *OperationTarget) GetAlias() *TargetAlias {
+	if x != nil {
+		return x.Alias
+	}
+	return nil
+}
+
+func (x *OperationTarget) GetVariables() map[string]string {
+	if x != nil {
+		return x.Variables
+	}
+	return nil
+}
+
+// A resource as one of its type's aliases. The name and the value are
+// required.
+type TargetAlias struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The alias's name in the catalog.
+	Name *string `protobuf:"bytes,1,opt,name=name,proto3,oneof" json:"name,omitempty"`
+	// The resource, as the alias writes it.
+	Value         *string `protobuf:"bytes,2,opt,name=value,proto3,oneof" json:"value,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *TargetAlias) Reset() {
+	*x = TargetAlias{}
+	mi := &file_sensive_access_v2_access_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TargetAlias) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TargetAlias) ProtoMessage() {}
+
+func (x *TargetAlias) ProtoReflect() protoreflect.Message {
+	mi := &file_sensive_access_v2_access_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TargetAlias.ProtoReflect.Descriptor instead.
+func (*TargetAlias) Descriptor() ([]byte, []int) {
+	return file_sensive_access_v2_access_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *TargetAlias) GetName() string {
+	if x != nil && x.Name != nil {
+		return *x.Name
+	}
+	return ""
+}
+
+func (x *TargetAlias) GetValue() string {
+	if x != nil && x.Value != nil {
+		return *x.Value
+	}
+	return ""
+}
+
 // What the application's developer declares about the application and the
 // operation: the application's name and categories, and the operation's
 // capability and usage in the data taxonomy (sensive.taxonomy.v1). It is
@@ -804,7 +1026,7 @@ type Annotations struct {
 
 func (x *Annotations) Reset() {
 	*x = Annotations{}
-	mi := &file_sensive_access_v2_access_proto_msgTypes[7]
+	mi := &file_sensive_access_v2_access_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -816,7 +1038,7 @@ func (x *Annotations) String() string {
 func (*Annotations) ProtoMessage() {}
 
 func (x *Annotations) ProtoReflect() protoreflect.Message {
-	mi := &file_sensive_access_v2_access_proto_msgTypes[7]
+	mi := &file_sensive_access_v2_access_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -829,7 +1051,7 @@ func (x *Annotations) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Annotations.ProtoReflect.Descriptor instead.
 func (*Annotations) Descriptor() ([]byte, []int) {
-	return file_sensive_access_v2_access_proto_rawDescGZIP(), []int{7}
+	return file_sensive_access_v2_access_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *Annotations) GetCapability() *v1.CapabilityDescriptors {
@@ -883,7 +1105,7 @@ type Endpoint struct {
 
 func (x *Endpoint) Reset() {
 	*x = Endpoint{}
-	mi := &file_sensive_access_v2_access_proto_msgTypes[8]
+	mi := &file_sensive_access_v2_access_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -895,7 +1117,7 @@ func (x *Endpoint) String() string {
 func (*Endpoint) ProtoMessage() {}
 
 func (x *Endpoint) ProtoReflect() protoreflect.Message {
-	mi := &file_sensive_access_v2_access_proto_msgTypes[8]
+	mi := &file_sensive_access_v2_access_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -908,7 +1130,7 @@ func (x *Endpoint) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Endpoint.ProtoReflect.Descriptor instead.
 func (*Endpoint) Descriptor() ([]byte, []int) {
-	return file_sensive_access_v2_access_proto_rawDescGZIP(), []int{8}
+	return file_sensive_access_v2_access_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *Endpoint) GetAddress() string {
@@ -952,7 +1174,7 @@ type Device struct {
 
 func (x *Device) Reset() {
 	*x = Device{}
-	mi := &file_sensive_access_v2_access_proto_msgTypes[9]
+	mi := &file_sensive_access_v2_access_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -964,7 +1186,7 @@ func (x *Device) String() string {
 func (*Device) ProtoMessage() {}
 
 func (x *Device) ProtoReflect() protoreflect.Message {
-	mi := &file_sensive_access_v2_access_proto_msgTypes[9]
+	mi := &file_sensive_access_v2_access_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -977,7 +1199,7 @@ func (x *Device) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Device.ProtoReflect.Descriptor instead.
 func (*Device) Descriptor() ([]byte, []int) {
-	return file_sensive_access_v2_access_proto_rawDescGZIP(), []int{9}
+	return file_sensive_access_v2_access_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *Device) GetIssuer() string {
@@ -1011,7 +1233,7 @@ type Mode struct {
 
 func (x *Mode) Reset() {
 	*x = Mode{}
-	mi := &file_sensive_access_v2_access_proto_msgTypes[10]
+	mi := &file_sensive_access_v2_access_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1023,7 +1245,7 @@ func (x *Mode) String() string {
 func (*Mode) ProtoMessage() {}
 
 func (x *Mode) ProtoReflect() protoreflect.Message {
-	mi := &file_sensive_access_v2_access_proto_msgTypes[10]
+	mi := &file_sensive_access_v2_access_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1036,7 +1258,7 @@ func (x *Mode) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Mode.ProtoReflect.Descriptor instead.
 func (*Mode) Descriptor() ([]byte, []int) {
-	return file_sensive_access_v2_access_proto_rawDescGZIP(), []int{10}
+	return file_sensive_access_v2_access_proto_rawDescGZIP(), []int{13}
 }
 
 // The checker's decision on an access check.
@@ -1048,7 +1270,7 @@ type AccessDecision struct {
 
 func (x *AccessDecision) Reset() {
 	*x = AccessDecision{}
-	mi := &file_sensive_access_v2_access_proto_msgTypes[11]
+	mi := &file_sensive_access_v2_access_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1060,7 +1282,7 @@ func (x *AccessDecision) String() string {
 func (*AccessDecision) ProtoMessage() {}
 
 func (x *AccessDecision) ProtoReflect() protoreflect.Message {
-	mi := &file_sensive_access_v2_access_proto_msgTypes[11]
+	mi := &file_sensive_access_v2_access_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1073,7 +1295,7 @@ func (x *AccessDecision) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AccessDecision.ProtoReflect.Descriptor instead.
 func (*AccessDecision) Descriptor() ([]byte, []int) {
-	return file_sensive_access_v2_access_proto_rawDescGZIP(), []int{11}
+	return file_sensive_access_v2_access_proto_rawDescGZIP(), []int{14}
 }
 
 var File_sensive_access_v2_access_proto protoreflect.FileDescriptor
@@ -1087,10 +1309,11 @@ const file_sensive_access_v2_access_proto_rawDesc = "" +
 	"\x06claims\x18\x03 \x01(\tH\x02R\x06claims\x88\x01\x01B\b\n" +
 	"\x06_emailB\t\n" +
 	"\a_issuerB\t\n" +
-	"\a_claims\"\x80\x01\n" +
+	"\a_claims\"\xc2\x01\n" +
 	"\x06Action\x124\n" +
 	"\x04http\x18\x01 \x01(\v2\x1e.sensive.access.v2.HttpRequestH\x00R\x04http\x124\n" +
-	"\x04grpc\x18\x02 \x01(\v2\x1e.sensive.access.v2.GrpcRequestH\x00R\x04grpcB\n" +
+	"\x04grpc\x18\x02 \x01(\v2\x1e.sensive.access.v2.GrpcRequestH\x00R\x04grpc\x12@\n" +
+	"\toperation\x18\x03 \x01(\v2 .sensive.access.v2.OperationCallH\x00R\toperationB\n" +
 	"\n" +
 	"\bprotocol\"\xec\x02\n" +
 	"\vHttpRequest\x12\x1b\n" +
@@ -1136,7 +1359,29 @@ const file_sensive_access_v2_access_proto_rawDesc = "" +
 	"\n" +
 	"\b_serviceB\t\n" +
 	"\a_methodB\a\n" +
-	"\x05_body\"\xed\x01\n" +
+	"\x05_body\"\xb5\x01\n" +
+	"\rOperationCall\x12%\n" +
+	"\vapplication\x18\x01 \x01(\tH\x00R\vapplication\x88\x01\x01\x12!\n" +
+	"\toperation\x18\x02 \x01(\tH\x01R\toperation\x88\x01\x01\x12<\n" +
+	"\atargets\x18\x03 \x03(\v2\".sensive.access.v2.OperationTargetR\atargetsB\x0e\n" +
+	"\f_applicationB\f\n" +
+	"\n" +
+	"_operation\"\x9d\x02\n" +
+	"\x0fOperationTarget\x12\x19\n" +
+	"\x05label\x18\x01 \x01(\tH\x00R\x05label\x88\x01\x01\x12\x17\n" +
+	"\x04type\x18\x02 \x01(\tH\x01R\x04type\x88\x01\x01\x124\n" +
+	"\x05alias\x18\x03 \x01(\v2\x1e.sensive.access.v2.TargetAliasR\x05alias\x12O\n" +
+	"\tvariables\x18\x04 \x03(\v21.sensive.access.v2.OperationTarget.VariablesEntryR\tvariables\x1a<\n" +
+	"\x0eVariablesEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01B\b\n" +
+	"\x06_labelB\a\n" +
+	"\x05_type\"T\n" +
+	"\vTargetAlias\x12\x17\n" +
+	"\x04name\x18\x01 \x01(\tH\x00R\x04name\x88\x01\x01\x12\x19\n" +
+	"\x05value\x18\x02 \x01(\tH\x01R\x05value\x88\x01\x01B\a\n" +
+	"\x05_nameB\b\n" +
+	"\x06_value\"\xed\x01\n" +
 	"\vAnnotations\x12J\n" +
 	"\n" +
 	"capability\x18\x01 \x01(\v2*.sensive.taxonomy.v1.CapabilityDescriptorsR\n" +
@@ -1185,7 +1430,7 @@ func file_sensive_access_v2_access_proto_rawDescGZIP() []byte {
 }
 
 var file_sensive_access_v2_access_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_sensive_access_v2_access_proto_msgTypes = make([]protoimpl.MessageInfo, 14)
+var file_sensive_access_v2_access_proto_msgTypes = make([]protoimpl.MessageInfo, 18)
 var file_sensive_access_v2_access_proto_goTypes = []any{
 	(Mode_Value)(0),                  // 0: sensive.access.v2.Mode.Value
 	(AccessDecision_Value)(0),        // 1: sensive.access.v2.AccessDecision.Value
@@ -1196,32 +1441,40 @@ var file_sensive_access_v2_access_proto_goTypes = []any{
 	(*HeaderMap)(nil),                // 6: sensive.access.v2.HeaderMap
 	(*HeaderValue)(nil),              // 7: sensive.access.v2.HeaderValue
 	(*GrpcRequest)(nil),              // 8: sensive.access.v2.GrpcRequest
-	(*Annotations)(nil),              // 9: sensive.access.v2.Annotations
-	(*Endpoint)(nil),                 // 10: sensive.access.v2.Endpoint
-	(*Device)(nil),                   // 11: sensive.access.v2.Device
-	(*Mode)(nil),                     // 12: sensive.access.v2.Mode
-	(*AccessDecision)(nil),           // 13: sensive.access.v2.AccessDecision
-	nil,                              // 14: sensive.access.v2.HttpRequest.HeadersEntry
-	nil,                              // 15: sensive.access.v2.GrpcRequest.MetadataEntry
-	(*v1.CapabilityDescriptors)(nil), // 16: sensive.taxonomy.v1.CapabilityDescriptors
-	(*v1.UsageDescriptors)(nil),      // 17: sensive.taxonomy.v1.UsageDescriptors
+	(*OperationCall)(nil),            // 9: sensive.access.v2.OperationCall
+	(*OperationTarget)(nil),          // 10: sensive.access.v2.OperationTarget
+	(*TargetAlias)(nil),              // 11: sensive.access.v2.TargetAlias
+	(*Annotations)(nil),              // 12: sensive.access.v2.Annotations
+	(*Endpoint)(nil),                 // 13: sensive.access.v2.Endpoint
+	(*Device)(nil),                   // 14: sensive.access.v2.Device
+	(*Mode)(nil),                     // 15: sensive.access.v2.Mode
+	(*AccessDecision)(nil),           // 16: sensive.access.v2.AccessDecision
+	nil,                              // 17: sensive.access.v2.HttpRequest.HeadersEntry
+	nil,                              // 18: sensive.access.v2.GrpcRequest.MetadataEntry
+	nil,                              // 19: sensive.access.v2.OperationTarget.VariablesEntry
+	(*v1.CapabilityDescriptors)(nil), // 20: sensive.taxonomy.v1.CapabilityDescriptors
+	(*v1.UsageDescriptors)(nil),      // 21: sensive.taxonomy.v1.UsageDescriptors
 }
 var file_sensive_access_v2_access_proto_depIdxs = []int32{
 	4,  // 0: sensive.access.v2.Action.http:type_name -> sensive.access.v2.HttpRequest
 	8,  // 1: sensive.access.v2.Action.grpc:type_name -> sensive.access.v2.GrpcRequest
-	5,  // 2: sensive.access.v2.HttpRequest.parts:type_name -> sensive.access.v2.HttpTarget
-	14, // 3: sensive.access.v2.HttpRequest.headers:type_name -> sensive.access.v2.HttpRequest.HeadersEntry
-	6,  // 4: sensive.access.v2.HttpRequest.header_map:type_name -> sensive.access.v2.HeaderMap
-	7,  // 5: sensive.access.v2.HeaderMap.headers:type_name -> sensive.access.v2.HeaderValue
-	15, // 6: sensive.access.v2.GrpcRequest.metadata:type_name -> sensive.access.v2.GrpcRequest.MetadataEntry
-	16, // 7: sensive.access.v2.Annotations.capability:type_name -> sensive.taxonomy.v1.CapabilityDescriptors
-	17, // 8: sensive.access.v2.Annotations.usage:type_name -> sensive.taxonomy.v1.UsageDescriptors
-	11, // 9: sensive.access.v2.Endpoint.device:type_name -> sensive.access.v2.Device
-	10, // [10:10] is the sub-list for method output_type
-	10, // [10:10] is the sub-list for method input_type
-	10, // [10:10] is the sub-list for extension type_name
-	10, // [10:10] is the sub-list for extension extendee
-	0,  // [0:10] is the sub-list for field type_name
+	9,  // 2: sensive.access.v2.Action.operation:type_name -> sensive.access.v2.OperationCall
+	5,  // 3: sensive.access.v2.HttpRequest.parts:type_name -> sensive.access.v2.HttpTarget
+	17, // 4: sensive.access.v2.HttpRequest.headers:type_name -> sensive.access.v2.HttpRequest.HeadersEntry
+	6,  // 5: sensive.access.v2.HttpRequest.header_map:type_name -> sensive.access.v2.HeaderMap
+	7,  // 6: sensive.access.v2.HeaderMap.headers:type_name -> sensive.access.v2.HeaderValue
+	18, // 7: sensive.access.v2.GrpcRequest.metadata:type_name -> sensive.access.v2.GrpcRequest.MetadataEntry
+	10, // 8: sensive.access.v2.OperationCall.targets:type_name -> sensive.access.v2.OperationTarget
+	11, // 9: sensive.access.v2.OperationTarget.alias:type_name -> sensive.access.v2.TargetAlias
+	19, // 10: sensive.access.v2.OperationTarget.variables:type_name -> sensive.access.v2.OperationTarget.VariablesEntry
+	20, // 11: sensive.access.v2.Annotations.capability:type_name -> sensive.taxonomy.v1.CapabilityDescriptors
+	21, // 12: sensive.access.v2.Annotations.usage:type_name -> sensive.taxonomy.v1.UsageDescriptors
+	14, // 13: sensive.access.v2.Endpoint.device:type_name -> sensive.access.v2.Device
+	14, // [14:14] is the sub-list for method output_type
+	14, // [14:14] is the sub-list for method input_type
+	14, // [14:14] is the sub-list for extension type_name
+	14, // [14:14] is the sub-list for extension extendee
+	0,  // [0:14] is the sub-list for field type_name
 }
 
 func init() { file_sensive_access_v2_access_proto_init() }
@@ -1233,6 +1486,7 @@ func file_sensive_access_v2_access_proto_init() {
 	file_sensive_access_v2_access_proto_msgTypes[1].OneofWrappers = []any{
 		(*Action_Http)(nil),
 		(*Action_Grpc)(nil),
+		(*Action_Operation)(nil),
 	}
 	file_sensive_access_v2_access_proto_msgTypes[2].OneofWrappers = []any{
 		(*HttpRequest_Uri)(nil),
@@ -1244,13 +1498,16 @@ func file_sensive_access_v2_access_proto_init() {
 	file_sensive_access_v2_access_proto_msgTypes[7].OneofWrappers = []any{}
 	file_sensive_access_v2_access_proto_msgTypes[8].OneofWrappers = []any{}
 	file_sensive_access_v2_access_proto_msgTypes[9].OneofWrappers = []any{}
+	file_sensive_access_v2_access_proto_msgTypes[10].OneofWrappers = []any{}
+	file_sensive_access_v2_access_proto_msgTypes[11].OneofWrappers = []any{}
+	file_sensive_access_v2_access_proto_msgTypes[12].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_sensive_access_v2_access_proto_rawDesc), len(file_sensive_access_v2_access_proto_rawDesc)),
 			NumEnums:      2,
-			NumMessages:   14,
+			NumMessages:   18,
 			NumExtensions: 0,
 			NumServices:   0,
 		},
