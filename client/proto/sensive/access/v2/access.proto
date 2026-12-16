@@ -243,7 +243,8 @@ message OperationCall {
   // The application's name in the catalog.
   optional string application = 1;
 
-  // The operation's name in the catalog.
+  // The operation's name in the catalog. Absent if the operation is
+  // unspecified.
   optional string operation = 2;
 
   // The resources the operation acts on.

@@ -227,11 +227,19 @@ if !result.Allowed() {
 | Field | What it is |
 |---|---|
 | `Principal` | The employee or AI agent acting: their `Email`, and the `Issuer` and `Claims` of the credential your service verified. Send whichever you have; all three go together |
-| `Action` | The request they sent, by its protocol: an `HttpRequest` or a `GrpcRequest`. It can instead be an operation from the Sensive catalog ([below](#an-operation-from-the-sensive-catalog)). An HTTP request says what it was sent to in its `Target`, one of two forms: `Parts`, an `HttpTarget` with the `Scheme`, `Host` and `Path` (the path with its query) a server receives, or one `Uri`. Send the parts you have: the path is required, and you leave out a scheme or a host your service does not know. Its headers go in `Headers`, one value for each name, or in `HeaderMap`, one entry for each line; the checker rejects a request that sets both |
+| `Action` | What they are doing: the request they sent, an `HttpRequest` or a `GrpcRequest`, or an action on an application in the Sensive catalog ([below](#an-action-on-an-application-in-the-sensive-catalog)) |
 | `Annotations` | What you declare about the operation in the taxonomy's vocabulary: its `Capability`, the application's `Categories` and your `Usage`; optional |
 | `ContextToken` | The context token the caller sent, in the `sensive-context-token` header; unset when there is none |
 | `Endpoint` | The device the principal is acting from, when your service knows it |
 | `Details` | Anything else your service knows about the check, as names and values in its own words. Recorded, and never read for a decision. Never a credential |
+
+An HTTP request says what it was sent to in its `Target`, in one of two
+forms: `Parts`, an `HttpTarget` with the `Scheme`, `Host` and `Path` (the
+path with its query) a server receives, or one `Uri`. Send the parts you
+have: the path is required, and you leave out a scheme or a host your
+service does not know. Its headers go in `Headers`, one value for each
+name, or in `HeaderMap`, one entry for each line; the checker rejects a
+request that sets both.
 
 Send the request with what it carried: an HTTP request's headers and body,
 a gRPC call's metadata and message. Leave out any header that carries a
@@ -271,10 +279,12 @@ result := client.CheckAccess(ctx, &accessv2.CheckAccessRequest{
 
 `taxonomyv1` is `github.com/sensive/sensive-go/client/gen/sensive/taxonomy/v1`.
 
-### An operation from the Sensive catalog
+### An action on an application in the Sensive catalog
 
-To check an operation from the Sensive catalog, fill in the message your
-deployment generates for it and pass it to `Operation`:
+To check an action on an application in the Sensive catalog, such as
+Amazon S3, fill in a message your deployment generates for the
+application and pass it to `Operation`. Usually that is the message for
+the operation:
 
 ```go
 import awss3 "example.com/yourservice/sensive/catalog/aws_s3"
@@ -360,6 +370,40 @@ one of the formats, or the separate values in `Variables`.
 
 The checker rejects a check whose resource is not fully identified. Do
 not put a credential or a secret in any of these fields.
+
+**When no operation fits.** Each file also has the message
+`UnspecifiedOperation`, which takes resources of any kind in the file. Use
+it when your service knows the resource and no operation in the file says
+what is being done with it: a standing grant on a bucket, for example.
+Say what kind of action it is in the check's annotations.
+
+```go
+result := client.CheckAccess(ctx, &accessv2.CheckAccessRequest{
+    Principal: &accessv2.Principal{
+        Email: proto.String("jane@acme.com"),
+    },
+    Action: sensiveclient.Operation(&awss3.UnspecifiedOperation{
+        Resources: []*awss3.UnspecifiedOperation_Resource{{
+            Type: &awss3.UnspecifiedOperation_Resource_Bucket{
+                Bucket: &awss3.Bucket{
+                    Form: &awss3.Bucket_Arn{
+                        Arn: "arn:aws:s3:::reports",
+                    },
+                },
+            },
+        }},
+    }),
+    Annotations: &accessv2.Annotations{
+        Capability: &taxonomyv1.CapabilityDescriptors{
+            ActionTypes: []taxonomyv1.ActionType_Value{taxonomyv1.ActionType_READ},
+        },
+    },
+})
+```
+
+Prefer an operation where one fits. Sensive knows what each operation
+does, and of an `UnspecifiedOperation` it knows only the resources and
+what you annotate.
 
 ### An action `Action` cannot describe yet
 

@@ -802,7 +802,8 @@ type OperationCall struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The application's name in the catalog.
 	Application *string `protobuf:"bytes,1,opt,name=application,proto3,oneof" json:"application,omitempty"`
-	// The operation's name in the catalog.
+	// The operation's name in the catalog. Absent if the operation is
+	// unspecified.
 	Operation *string `protobuf:"bytes,2,opt,name=operation,proto3,oneof" json:"operation,omitempty"`
 	// The resources the operation acts on.
 	Targets       []*OperationTarget `protobuf:"bytes,3,rep,name=targets,proto3" json:"targets,omitempty"`

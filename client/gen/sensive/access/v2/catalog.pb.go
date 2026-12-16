@@ -48,7 +48,8 @@ type CatalogOperation struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The application's name in the catalog.
 	Application string `protobuf:"bytes,1,opt,name=application,proto3" json:"application,omitempty"`
-	// The operation's name in the catalog.
+	// The operation's name in the catalog. Empty if the operation is
+	// unspecified.
 	Operation     string `protobuf:"bytes,2,opt,name=operation,proto3" json:"operation,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
