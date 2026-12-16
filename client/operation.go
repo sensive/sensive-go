@@ -33,6 +33,10 @@ import (
 //	    }),
 //	})
 //
+// Each file also has the message UnspecifiedOperation, for resources of
+// the application where no operation in the file says what is being done
+// with them. The check then names the resources and no operation.
+//
 // The checker rejects a check whose resource is not fully identified, and
 // one whose message was not generated from such a file.
 func Operation(message proto.Message) *accessv2.Action {
@@ -41,7 +45,10 @@ func Operation(message proto.Message) *accessv2.Action {
 		reflected := message.ProtoReflect()
 		if named, ok := proto.GetExtension(reflected.Descriptor().Options(), accessv2.E_CatalogOperation).(*accessv2.CatalogOperation); ok && named != nil {
 			call.Application = proto.String(named.GetApplication())
-			call.Operation = proto.String(named.GetOperation())
+			// The message for resources under no operation names none.
+			if named.GetOperation() != "" {
+				call.Operation = proto.String(named.GetOperation())
+			}
 		}
 		// Each field that is set is a part of the operation, in the
 		// message's order. A part that takes several types is a oneof named

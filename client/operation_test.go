@@ -141,6 +141,21 @@ func generated(t *testing.T) protoreflect.FileDescriptor {
 					repeated(of("extra", 5, ".sensive.catalog.aws_lambda.Attach.Extra")),
 				},
 			},
+			{
+				Name:    proto.String("UnspecifiedOperation"),
+				Options: operation(""),
+				NestedType: []*descriptorpb.DescriptorProto{{
+					Name:      proto.String("Resource"),
+					OneofDecl: []*descriptorpb.OneofDescriptorProto{{Name: proto.String("type")}},
+					Field: []*descriptorpb.FieldDescriptorProto{
+						in(of("function", 1, ".sensive.catalog.aws_lambda.Function"), 0),
+						in(of("layer", 2, ".sensive.catalog.aws_lambda.Layer"), 0),
+					},
+				}},
+				Field: []*descriptorpb.FieldDescriptorProto{
+					repeated(of("resources", 1, ".sensive.catalog.aws_lambda.UnspecifiedOperation.Resource")),
+				},
+			},
 		},
 	}, protoregistry.GlobalFiles)
 	if err != nil {
@@ -220,6 +235,20 @@ func TestOperationTakesEachPartOfAnOperation(t *testing.T) {
 		targets {label: "resource" type: "lambda.amazonaws.com/Layer" alias {name: "arn" value: "arn:chosen"}}
 		targets {label: "extra" type: "lambda.amazonaws.com/Function" alias {name: "arn" value: "arn:extra"}}
 		targets {label: "extra" type: "lambda.amazonaws.com/Layer" alias {name: "arn" value: "arn:more"}}`)
+}
+
+func TestOperationOfResourcesUnderNoOperationNamesNone(t *testing.T) {
+	action := Operation(filled(t, "UnspecifiedOperation", `
+		resources {function {arn: "arn:f"}}
+		resources {layer {variables {layer: "two"}}}`))
+	call := called(t, action)
+	if call.Operation != nil {
+		t.Errorf("the call names the operation %q", call.GetOperation())
+	}
+	want(t, call, `
+		application: "aws-lambda"
+		targets {label: "resources" type: "lambda.amazonaws.com/Function" alias {name: "arn" value: "arn:f"}}
+		targets {label: "resources" type: "lambda.amazonaws.com/Layer" variables {key: "layer" value: "two"}}`)
 }
 
 func TestOperationLeavesOutAPartThatIsNotSet(t *testing.T) {

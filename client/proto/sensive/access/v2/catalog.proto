@@ -32,7 +32,8 @@ message CatalogOperation {
   // The application's name in the catalog.
   string application = 1;
 
-  // The operation's name in the catalog.
+  // The operation's name in the catalog. Empty if the operation is
+  // unspecified.
   string operation = 2;
 }
 
